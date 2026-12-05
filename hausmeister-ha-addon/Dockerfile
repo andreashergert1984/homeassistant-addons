@@ -8,7 +8,7 @@ LABEL \
     maintainer="Andreas Hergert <andreashergert1984@googlemail.com>"
 
 # Claude Code version is pinned; a new version comes with a new add-on version.
-ARG CLAUDE_CODE_VERSION=2.1.326
+ARG CLAUDE_CODE_VERSION=2.1.337
 ARG TTYD_VERSION=1.7.7
 ARG BUILD_ARCH=amd64
 

@@ -1,3 +1,10 @@
+## 0.8.4
+
+Claude Code 2.1.337.
+
+- Claude Code updated from 2.1.326 to 2.1.337.
+- The deny rules were checked again with 2.1.337 against a test configuration: Read refuses `secrets.yaml` (also in subfolders), `.storage/core.config_entries` and `.storage/*credential*`, and Grep and Glob leave these files out of searches and listings.
+
 ## 0.8.3
 
 Documentation checked against the code, `cfg-git` without credential files.
