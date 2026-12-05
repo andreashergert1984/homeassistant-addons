@@ -1,6 +1,6 @@
 # ─── Global ARGs (must be before any FROM to be usable in FROM lines) ────────
 ARG BUILD_FROM
-ARG GARAGE_VERSION=v1.0.1
+ARG GARAGE_VERSION=v2.6.0
 
 # ─── Stage 1: Extract Garage Web UI ─────────────────────────────────────────
 # khairul169/garage-webui is a Go backend + React frontend (single binary).
