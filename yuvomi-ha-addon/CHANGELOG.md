@@ -1,3 +1,9 @@
+## 2.98.0.1
+
+- Yuvomi 2.83.0 auf 2.98.0 aktualisiert (u. a. Anmeldung über Home Assistant, Vorrat: Mindestmenge gehört jetzt zum Produkt, strengere Prüfung der API-Anfragen).
+- Vorrat-Terminal: Beim Rückgängigmachen einer leer gebuchten Charge wird `min_quantity` nicht mehr mitgeschickt. Das Feld ist seit Yuvomi 2.85 veraltet und fällt ab März 2027 weg; die Mindestmenge bleibt am Produkt erhalten.
+- Alle Anfragen des Terminals gegen die API-Beschreibung von 2.98 geprüft (Lagerort als Zahl, Einheit aus der Liste, MHD als Tag oder leer).
+
 ## 2.83.0.10
 
 - Ein MHD in der Vergangenheit (alte Ware, Erstinventur) wird normal gebucht und setzt "Wie zuletzt" nicht mehr auf heute zurück; gemerkt wird nur eine Haltbarkeit ab heute.

@@ -193,7 +193,7 @@ async function opUndo(id) {
     for (const t of op.touched) {
       if (t.deleted) {
         const b = t.item;
-        const { data } = await yv('POST', '/pantry', { name: b.name, unit: b.unit, quantity: Number(b.quantity), expires_on: b.expires_on, location_id: b.location_id, category: b.category, min_quantity: b.min_quantity, notes: b.notes });
+        const { data } = await yv('POST', '/pantry', { name: b.name, unit: b.unit, quantity: Number(b.quantity), expires_on: b.expires_on, location_id: b.location_id, category: b.category, notes: b.notes });
         remap[b.id] = data.id;
       } else {
         await yv('PATCH', '/pantry/' + t.item.id, { quantity: t.before });
