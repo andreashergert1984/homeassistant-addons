@@ -18,6 +18,8 @@ const WORK_DIR = process.env.HM_WORK_DIR || '/data/work';
 const CLAUDE = process.env.HM_CLAUDE_BIN || 'claude';
 const WISSEN = process.env.HM_WISSEN || '/data/wissen.md';
 const HOME = process.env.HM_HOME_DIR || '/data/home';
+// Long-lived token from `claude setup-token`, saved from the board (root only, not in backups).
+const TOKEN_FILE = process.env.HM_TOKEN_FILE || '/data/oauth-token';
 
 // Permission rules of Claude Code 2.1.x: "//" starts an absolute path, "Bash(x:*)" a command prefix.
 const WEB = ['home-assistant.io', 'www.home-assistant.io', 'github.com', 'raw.githubusercontent.com', 'community.home-assistant.io'].map((d) => `WebFetch(domain:${d})`);
@@ -37,7 +39,7 @@ const SETTINGS_ARGS = ['--setting-sources', 'project', '--strict-mcp-config'];
 function denyRules(work = git.WORK) {
   const abs = (p) => `/${path.resolve(p)}`;
   const files = [`${abs(work)}/secrets.yaml`, `${abs(work)}/**/secrets.yaml`, `${abs(work)}/.storage/auth*`, `${abs(work)}/.storage/core.config_entries`, `${abs(work)}/.storage/*credential*`,
-    `${abs(HOME)}/.claude/**`, `${abs(git.GIT_DIR)}/**`, '//proc/**', '//app/**'];
+    `${abs(HOME)}/.claude/**`, abs(TOKEN_FILE), `${abs(git.GIT_DIR)}/**`, '//proc/**', '//app/**'];
   return [...files.map((f) => `Read(${f})`), ...files.map((f) => `Edit(${f})`), 'Bash(curl:*)', 'Bash(wget:*)', 'Bash(nc:*)'];
 }
 // Claude gets no Supervisor token; the helpers use the local proxy with a token per call.
@@ -232,9 +234,33 @@ class Runner {
     return reasons;
   }
 
-  // 'ok', 'missing' or 'expired' (see L.loginState). A credentials file alone does not mean the
-  // login works: after an auth error it counts as expired until the file is renewed.
-  loginState() {
+  // Token from `claude setup-token` ('' if none) and its state: 'none', 'ok' or 'failed'.
+  readToken() {
+    try { return fs.readFileSync(TOKEN_FILE, 'utf8').trim(); } catch { return ''; }
+  }
+
+  tokenState() {
+    const tok = this.readToken();
+    if (!tok) return 'none';
+    return this.store.data.token_failed === L.fingerprint(tok) ? 'failed' : 'ok';
+  }
+
+  saveToken(token) {
+    const tok = String(token || '').trim();
+    if (!tok) { fs.rmSync(TOKEN_FILE, { force: true }); return 'none'; }
+    if (!L.tokenValid(tok)) throw new Error(tr('err.token_invalid'));
+    // Written anew, so the file always gets 0600 (only root reads it).
+    fs.rmSync(TOKEN_FILE, { force: true });
+    fs.writeFileSync(TOKEN_FILE, `${tok}\n`, { mode: 0o600, flag: 'wx' });
+    delete this.store.data.token_failed;
+    this.store.save();
+    return 'ok';
+  }
+
+  // State of the login in the terminal (/login): 'ok', 'missing' or 'expired' (L.loginState).
+  // A credentials file alone does not mean the login works: after an auth error it counts as
+  // expired until the file is renewed.
+  fileLoginState() {
     const home = process.env.HOME || '/data/home';
     const file = path.join(home, '.claude', '.credentials.json');
     let mtime = 0;
@@ -245,10 +271,31 @@ class Runner {
     return st;
   }
 
+  // Both ways together: the token comes first, the login in the terminal is the fallback.
+  loginState() {
+    const file = this.fileLoginState();
+    const tok = this.tokenState();
+    if (tok === 'ok' || file === 'ok') return 'ok';
+    return tok === 'failed' || file === 'expired' ? 'expired' : 'missing';
+  }
+
   loggedIn() { return this.loginState() === 'ok'; }
 
+  // Environment for the next Claude call: the token while it works, otherwise the login file.
+  authEnv() {
+    return this.tokenState() === 'ok' ? { CLAUDE_CODE_OAUTH_TOKEN: this.readToken() } : {};
+  }
+
   // An auth error in a run: remember it and tell the people once.
-  async loginFailed(message) {
+  async loginFailed(message, auth) {
+    if (auth === 'token') {
+      this.store.data.token_failed = L.fingerprint(this.readToken());
+      this.store.save();
+      console.error(`[hausmeister] token of Claude refused: ${String(message || '').slice(0, 200)}`);
+      if (this.fileLoginState() === 'ok') return; // the login in the terminal takes over
+      await ha.notify(tr('notify.title'), tr('notify.login_expired'), { service: this.opts.notify_service, id: 'hausmeister_login', url: this.opts.panel_url });
+      return;
+    }
     const first = !this.store.data.login_failed_at;
     this.store.data.login_failed_at = new Date().toISOString();
     this.store.save();
@@ -308,9 +355,14 @@ class Runner {
       }
       for (const { t, phase } of queue) {
         if (t.state !== phase) continue;
-        const r = await this.process(t, phase);
+        let r = await this.process(t, phase);
+        // The token was refused: once more with the login of the terminal, if there is one.
+        if (r.kind === 'anmeldung' && r.auth === 'token') {
+          await this.loginFailed(r.message, 'token');
+          if (this.loggedIn() && t.state === phase) r = await this.process(t, phase);
+        }
         run.tickets.push({ id: t.id, phase, kind: r.kind });
-        if (r.kind === 'anmeldung') await this.loginFailed(r.message);
+        if (r.kind === 'anmeldung' && r.auth !== 'token') await this.loginFailed(r.message, r.auth);
         else if (r.kind !== 'kontingent' && this.store.data.login_failed_at) { delete this.store.data.login_failed_at; this.store.save(); }
         if (r.kind === 'kontingent' || r.kind === 'anmeldung') { run.note = r.kind === 'kontingent' ? tr('run.quota_exhausted') : tr('run.login_expired'); break; }
       }
@@ -390,6 +442,9 @@ class Runner {
           }
         }
       };
+      const auth = this.authEnv();
+      Object.assign(proxyEnv, auth);
+      result.auth = auth.CLAUDE_CODE_OAUTH_TOKEN ? 'token' : 'login';
       const write = mode === 'write';
       if (!write && this.runAs && this.beforeUnprivileged) {
         try { this.beforeUnprivileged(); } catch (e) { console.error('[hausmeister] rights of the login:', e.message); }
@@ -403,6 +458,7 @@ class Runner {
       const r = proc.signal ? { kind: 'fehler', message: tr('run.timeout', { min: this.opts.run_timeout_minutes }) } : L.interpretResult(phase, proc.stdout || proc.stderr);
       if (r.session_id) t.session_id = r.session_id;
       Object.assign(result, { kind: r.kind, message: r.message, cost: r.cost, turns: r.turns, denied: r.denied });
+      r.auth = result.auth;
       if (r.out) Object.assign(result, { summary: r.out.zusammenfassung, details: r.out.details, question: r.out.frage, files: r.out.geaenderte_dateien || [], api: r.out.ha_aenderungen || [], test: r.out.test });
 
       if (t.kind === 'rundgang' && r.kind === 'entwurf') {

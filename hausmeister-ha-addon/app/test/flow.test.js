@@ -67,6 +67,8 @@ const out = rundgang
     ? { status: 'entwurf', zusammenfassung: 'Ich würde eine Zeile ergänzen.', details: '- configuration.yaml: automation einbinden' }
     : { status: 'umgesetzt', zusammenfassung: 'Zeile ergänzt.', details: 'erledigt', geaenderte_dateien: ['configuration.yaml'] };
 const say = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
+fs.appendFileSync(${JSON.stringify(path.join(tmp, 'claude-auth.log'))}, (process.env.CLAUDE_CODE_OAUTH_TOKEN || '') + '\\n');
+if (/^badtoken/.test(process.env.CLAUDE_CODE_OAUTH_TOKEN || '')) { say({ type: 'result', is_error: true, session_id: 'sess-x', result: 'Failed to authenticate. API Error: 401 Invalid bearer token' }); return; }
 if (fs.existsSync(${JSON.stringify(path.join(tmp, 'auth-expired'))})) { say({ type: 'result', is_error: true, session_id: 'sess-x', result: 'Failed to authenticate. API Error: 401 OAuth access token has expired.' }); return; }
 say({ type: 'system', subtype: 'init' });
 say({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', unifiedWindows: { five_hour: { utilization: 0.2, resetsAt: 4102444800 }, seven_day: { utilization: Number(process.env.FAKE_QUOTA || 0.1), resetsAt: 4102444800 } } } });
@@ -88,7 +90,7 @@ test.before(async () => {
     SUPERVISOR_TOKEN: 'test', HA_CORE_URL: `http://127.0.0.1:${port}/api`, HA_SUPERVISOR_URL: `http://127.0.0.1:${port}/sup`,
     HM_GIT_DIR: path.join(tmp, 'git'), HM_CONFIG_DIR: cfg, HM_WORK_DIR: tmp, HM_SHARE_DIR: path.join(tmp, 'share'),
     HM_STATE: path.join(tmp, 'state.json'), HM_OPTIONS: path.join(tmp, 'options.json'), HM_CLAUDE_BIN: fakeClaude,
-    HM_TIME_SCALE: '0.001', HM_MAX_FILE_BYTES: '4000', HM_BASELINE: path.join(tmp, 'baseline.json'), CLAUDE_CODE_OAUTH_TOKEN: 'x', HM_WISSEN: path.join(tmp, 'wissen.md'), HASSIO_TOKEN: 'test',
+    HM_TIME_SCALE: '0.001', HM_MAX_FILE_BYTES: '4000', HM_BASELINE: path.join(tmp, 'baseline.json'), CLAUDE_CODE_OAUTH_TOKEN: 'x', HM_WISSEN: path.join(tmp, 'wissen.md'), HASSIO_TOKEN: 'test', HM_TOKEN_FILE: path.join(tmp, 'oauth-token'),
   });
   fs.writeFileSync(process.env.HM_OPTIONS, JSON.stringify({ run_times: ['11:00'], intake_todo: '', auto_draft: true, language: 'de' }));
   mod = require('../server');
@@ -630,4 +632,32 @@ test('0.9.1: Terminal mit "--" vor bash, sonst liest ttyd das -i von bash als ei
   const i = a.indexOf('bash');
   assert.ok(i > 0 && a[i - 1] === '--', JSON.stringify(a));
   assert.deepStrictEqual(a.slice(0, i).filter((x) => x === '-i'), ['-i'], 'vor bash nur das -i von ttyd selbst');
+});
+
+test('0.10.0: Token aus claude setup-token zuerst, Anmeldung aus dem Terminal als Ersatz', async () => {
+  const authLog = path.join(tmp, 'claude-auth.log');
+  const lastAuth = () => fs.readFileSync(authLog, 'utf8').trim().split('\n').pop();
+  delete mod.store.data.login_failed_at;
+  mod.store.data.quota = null;
+  assert.strictEqual((await get('/api/state')).token_state, 'none');
+  assert.strictEqual((await post('/api/login/token', { token: 'kein token' })).status, 400, 'Leerzeichen');
+  assert.strictEqual((await post('/api/login/token', { token: 'goodtoken-0123456789abcdef' })).body.token_state, 'ok');
+  assert.strictEqual((fs.statSync(path.join(tmp, 'oauth-token')).mode & 0o777), 0o600);
+  let id = (await post('/api/tickets', { title: 'Mit Token', mode: 'entwurf' })).body.id;
+  await mod.runner.cycle('Zeitplan 11:00');
+  assert.strictEqual(lastAuth(), 'goodtoken-0123456789abcdef', 'Claude bekommt das Token');
+  assert.strictEqual((await get(`/api/tickets/${id}`)).state, 'entwurf');
+  await post(`/api/tickets/${id}/action`, { action: 'verwerfen' });
+  // Abgelehntes Token: derselbe Lauf versucht es mit der Anmeldung aus dem Terminal (hier: Umgebung).
+  await post('/api/login/token', { token: 'badtoken-0123456789abcdef' });
+  id = (await post('/api/tickets', { title: 'Token kaputt', mode: 'entwurf' })).body.id;
+  await mod.runner.cycle('Zeitplan 11:00');
+  assert.strictEqual((await get(`/api/tickets/${id}`)).state, 'entwurf', 'Ersatz hat geklappt');
+  assert.strictEqual(lastAuth(), 'x', 'zweiter Versuch ohne das Token');
+  const st = await get('/api/state');
+  assert.strictEqual(st.token_state, 'failed');
+  assert.strictEqual(st.login_state, 'ok', 'die Anmeldung aus dem Terminal trägt');
+  assert.strictEqual((await post('/api/login/token', { token: '' })).body.token_state, 'none');
+  assert.ok(!fs.existsSync(path.join(tmp, 'oauth-token')));
+  await post(`/api/tickets/${id}/action`, { action: 'verwerfen' });
 });

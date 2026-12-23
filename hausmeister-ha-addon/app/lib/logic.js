@@ -219,8 +219,9 @@ function interpretResult(phase, raw) {
   if (Array.isArray(res)) res = res.filter((m) => m && m.type === 'result').pop() || {};
   const text = typeof res.result === 'string' ? res.result : '';
   if (res.is_error) {
-    if (/limit|usage|quota|rate/i.test(text) && /reach|hit|exceed|erreicht|resets?/i.test(text)) return { kind: 'kontingent', message: text.slice(0, 300), session_id: res.session_id };
+    // Login first: "Failed to authenticate: this login reached its time limit" also names a limit.
     if (/log ?in|authenticat|credentials|api key|oauth/i.test(text)) return { kind: 'anmeldung', message: text.slice(0, 300), session_id: res.session_id };
+    if (/limit|usage|quota|rate/i.test(text) && /reach|hit|exceed|erreicht|resets?/i.test(text)) return { kind: 'kontingent', message: text.slice(0, 300), session_id: res.session_id };
     return { kind: 'fehler', message: text.slice(0, 500) || res.subtype || i18n.t('result.unknown_error'), session_id: res.session_id };
   }
   let out = res.structured_output;
@@ -313,6 +314,11 @@ function loginState(hasCredentials, credMtimeMs, failedAt) {
   return 'ok';
 }
 
+// Token of `claude setup-token`: one line, no spaces, plausible length. Only a sanity check.
+const tokenValid = (t) => /^[A-Za-z0-9_\-.]{20,500}$/.test(String(t || ''));
+// Short fingerprint to remember a refused token without storing it.
+const fingerprint = (t) => require('crypto').createHash('sha256').update(String(t || '')).digest('hex').slice(0, 16);
+
 // Tickets that wait for a person (draft, question, acceptance) for at least `days` days, counted
 // from their last change of state. Oldest first.
 const WAITING_STATES = ['entwurf', 'rueckfrage', 'umgesetzt', 'pruefen'];
@@ -334,4 +340,4 @@ function slug(s) {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'ticket';
 }
 
-module.exports = { loginState, WAITING_STATES, staleWaiting, STATE_KEYS, states, stateLabel, ACTIONS, actionLabel, actionsFor, applyAction, ACTOR, REASON, actorLabel, reasonLabel, CATEGORY_KEYS, categories, INSPECTION_DAYS, inspectionDue, shrunkList, parseTimes, dueTimes, nextRun, dayKey, pickQueue, compareWatch, confirmWatch, watchAlarm, interpretResult, RESULT_SCHEMA, slug, sameKey, VOLATILE, isVolatile, neverVolatile, parseIntake, stepText, parseStream, quotaFrom, quotaBlocks, notifyActions, parseNotifyAction };
+module.exports = { loginState, tokenValid, fingerprint, WAITING_STATES, staleWaiting, STATE_KEYS, states, stateLabel, ACTIONS, actionLabel, actionsFor, applyAction, ACTOR, REASON, actorLabel, reasonLabel, CATEGORY_KEYS, categories, INSPECTION_DAYS, inspectionDue, shrunkList, parseTimes, dueTimes, nextRun, dayKey, pickQueue, compareWatch, confirmWatch, watchAlarm, interpretResult, RESULT_SCHEMA, slug, sameKey, VOLATILE, isVolatile, neverVolatile, parseIntake, stepText, parseStream, quotaFrom, quotaBlocks, notifyActions, parseNotifyAction };

@@ -155,7 +155,7 @@ async function publish() {
     in_arbeit: runner.current ? `#${runner.current.id}` : null, naechster_lauf: L.nextRun(opts.run_times, new Date()),
     letzter_lauf: last ? last.at : null, letzter_lauf_ergebnis: last ? (last.note || tr('sensor_name.run_tickets', { n: last.tickets.length })) : null,
     vorschlaege_offen: (store.data.suggestions || []).filter((x) => x.state === 'offen').length,
-    angemeldet: runner.loggedIn(), anmeldung: runner.loginState(), schritt: runner.current ? runner.current.step : null,
+    angemeldet: runner.loggedIn(), anmeldung: runner.loginState(), token: runner.tokenState(), schritt: runner.current ? runner.current.step : null,
     kontingent_prozent: store.data.quota && store.data.quota.utilization != null ? Math.round(store.data.quota.utilization * 100) : null,
     kontingent_fenster: store.data.quota ? store.data.quota.window : null,
   });
@@ -390,7 +390,7 @@ async function route(req, res) {
     if (req.method === 'GET' && p === '/api/state') {
       return send(res, 200, {
         tickets: store.data.tickets.map((t) => view(t, false)).sort((a, b) => b.updated.localeCompare(a.updated)),
-        runs: store.data.runs.slice(0, 30).map((r) => ({ ...r, reason_label: L.reasonLabel(r.reason), by_label: L.actorLabel(r.by) })), busy: runner.busy, current: runner.current && { ...runner.current, steps: runner.current.steps.slice(-15) }, logged_in: runner.loggedIn(), login_state: runner.loginState(),
+        runs: store.data.runs.slice(0, 30).map((r) => ({ ...r, reason_label: L.reasonLabel(r.reason), by_label: L.actorLabel(r.by) })), busy: runner.busy, current: runner.current && { ...runner.current, steps: runner.current.steps.slice(-15) }, logged_in: runner.loggedIn(), login_state: runner.loginState(), token_state: runner.tokenState(), file_login_state: runner.fileLoginState(),
         suggestions: (store.data.suggestions || []).slice().reverse(), kategorien: L.categories(),
         inspecting: store.data.tickets.some((t) => t.kind === 'rundgang' && ['entwerfen', 'in_arbeit'].includes(t.state)),
         quota: store.data.quota || null, max_quota_percent: opts.max_quota_percent, quota_blocked: runner.quotaBlocked(), watchdog: store.data.watchdog || null,
@@ -477,6 +477,13 @@ async function route(req, res) {
       if (b.action === 'sofort') runner.kick([t.id], who(req));
       publish().catch(() => {});
       return send(res, 200, { suggestion: x, ticket: t.id });
+    }
+    if (req.method === 'POST' && p === '/api/login/token') {
+      const b = await readBody(req);
+      const st = runner.saveToken(b.token);
+      console.log(`[hausmeister] token of Claude ${st === 'none' ? 'removed' : 'saved'} by ${who(req)}`);
+      publish().catch(() => {});
+      return send(res, 200, { token_state: st });
     }
     if (req.method === 'POST' && p === '/api/cancel') return send(res, 200, { cancelled: runner.cancel() });
     if (req.method === 'GET' && p === '/api/backups') return send(res, 200, await git.log(50));

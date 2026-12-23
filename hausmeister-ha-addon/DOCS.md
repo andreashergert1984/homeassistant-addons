@@ -229,6 +229,12 @@ otherwise it creates a draft. At most 10 new tickets per hour come in from the t
 - `sensor.hausmeister_offen`: all open tickets, with next run and result of the last run. The
   attribute `anmeldung` is `ok`, `missing` or `expired`.
 
+**Token instead of /login:** a login with `/login` expires after a while and cannot be renewed then.
+On the tab Login you can save a token from `claude setup-token` (run it in the terminal there). Every
+Claude call uses the token first; if it is refused, the same ticket runs once more with the login of the
+terminal. The token stays in the add-on (`/data/oauth-token`, root only) and is not part of Home
+Assistant backups. Claude needs it in its environment, so commands that Claude runs can see it.
+
 When a run fails at the login (for example "OAuth access token has expired"), the board, the sensor and
 one notification say that the login has expired, even though the login file is still there. Scheduled
 runs and tickets from outside wait until you log in again; "Run now" on the board tries once more.
@@ -494,6 +500,13 @@ entsteht ein Entwurf. Aus To-do-Liste und Ereignissen kommen höchstens 10 neue 
 - `sensor.hausmeister_wartet_auf_dich`: Tickets, die dich brauchen (Entwurf, Rückfrage, Abnahme, Fehler).
 - `sensor.hausmeister_offen`: alle offenen Tickets, mit nächstem Lauf und Ergebnis des letzten Laufs.
   Das Attribut `anmeldung` ist `ok`, `missing` (nie angemeldet) oder `expired` (abgelaufen).
+
+**Token statt /login:** Eine Anmeldung mit `/login` läuft nach einiger Zeit ab und lässt sich dann
+nicht verlängern. Im Reiter Anmeldung kannst du ein Token aus `claude setup-token` speichern (im
+Terminal dort ausführen). Jeder Claude-Aufruf nimmt zuerst das Token; wird es abgelehnt, läuft dasselbe
+Ticket noch einmal mit der Anmeldung aus dem Terminal. Das Token bleibt im Add-on (`/data/oauth-token`,
+nur root) und ist nicht in den Sicherungen von Home Assistant. Claude braucht es in seiner Umgebung,
+deshalb können Befehle, die Claude ausführt, es sehen.
 
 Scheitert ein Lauf an der Anmeldung (zum Beispiel „OAuth access token has expired“), zeigen Board,
 Sensor und eine Meldung, dass die Anmeldung abgelaufen ist, auch wenn die Anmeldedatei noch da ist.
