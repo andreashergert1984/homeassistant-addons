@@ -1,5 +1,5 @@
 name: Echo Server
-version: "1.0.0"
+version: "1.0.1"
 slug: echo-server-ha-addon
 description: "A simple echo webserver that replies with the request data and headers."
 url: "https://github.com/andreashergert1984/homeassistant-addons"
