@@ -1,3 +1,8 @@
+## 2.98.0.2
+
+- Der Watchdog nutzt jetzt den Docker-Healthcheck des Containers statt der veralteten Einstellung `watchdog`.
+- "Web-Oberfläche öffnen" führt jetzt zum Vorrat-Terminal (Ingress). Die Yuvomi-Oberfläche bleibt unter Port 3000 erreichbar.
+
 ## 2.98.0.1
 
 - Yuvomi 2.83.0 auf 2.98.0 aktualisiert (u. a. Anmeldung über Home Assistant, Vorrat: Mindestmenge gehört jetzt zum Produkt, strengere Prüfung der API-Anfragen).
