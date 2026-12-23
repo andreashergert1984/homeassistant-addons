@@ -1,6 +1,6 @@
 # Jitsi Meet Home Assistant Add-on
 # Full self-hosted Jitsi stack: prosody + jicofo + jvb + jitsi-meet web
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
 
