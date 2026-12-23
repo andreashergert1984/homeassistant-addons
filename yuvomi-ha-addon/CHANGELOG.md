@@ -1,3 +1,7 @@
+## 2.101.1.1
+
+- Yuvomi 2.98.0 auf 2.101.1 aktualisiert (u. a. Node.js 24.24.0 gegen einen Absturz bei abgebrochenen Antworten, Kalender lädt schneller, Zubereitung bei Rezepten).
+
 ## 2.98.0.2
 
 - Der Watchdog nutzt jetzt den Docker-Healthcheck des Containers statt der veralteten Einstellung `watchdog`.
