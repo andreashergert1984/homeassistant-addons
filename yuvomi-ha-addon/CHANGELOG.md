@@ -1,3 +1,7 @@
+## 2.101.1.2
+
+- Das Scan-Terminal startet wieder: Das neue Yuvomi-Image enthält kein `gosu` mehr, der Wechsel zum Benutzer node läuft jetzt über `setpriv`.
+
 ## 2.101.1.1
 
 - Yuvomi 2.98.0 auf 2.101.1 aktualisiert (u. a. Node.js 24.24.0 gegen einen Absturz bei abgebrochenen Antworten, Kalender lädt schneller, Zubereitung bei Rezepten).

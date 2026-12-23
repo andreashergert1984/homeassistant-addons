@@ -51,7 +51,8 @@ export TERMINAL_PORT=8099
 export YUVOMI_URL=http://127.0.0.1:3000
 export YUVOMI_API_TOKEN="$(opt api_token)"
 export OFF_LOOKUP="$(opt lookup_openfoodfacts)"
-( while true; do gosu node node /terminal/server.js; sleep 3; done ) &
+# setpriv like upstream: the image has no gosu any more (since Yuvomi 2.101).
+( while true; do HOME=/home/node setpriv --reuid=node --regid=node --init-groups -- node /terminal/server.js; sleep 3; done ) &
 
 echo "[yuvomi] Starting (data: /data, backups: $BACKUP_DIR, documents: $DOCUMENT_STORAGE_LOCAL_PATH)"
 exec /entrypoint.sh "$@"
