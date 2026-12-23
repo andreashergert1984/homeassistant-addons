@@ -279,9 +279,9 @@ test('Benachrichtigungen mit Nonce, Admins, Grenze je Stunde, flüchtige Dateien
   assert.ok(L.isVolatile('zigbee2mqtt/coordinator.json', ['zigbee2mqtt/coordinator.json']));
 });
 
-test('Add-on-Konfiguration 0.9.0: Optionen, Übersetzungen, Backup-Ausschlüsse, cfg-git im Image', () => {
+test('Add-on-Konfiguration 0.9.1: Optionen, Übersetzungen, Backup-Ausschlüsse, cfg-git im Image', () => {
   const cfg = fs.readFileSync(path.join(ROOT, 'config.yaml'), 'utf8');
-  assert.match(cfg, /^version: "0\.9\.0"$/m);
+  assert.match(cfg, /^version: "0\.9\.1"$/m);
   assert.match(cfg, /^ {2}reminder_days: 3$/m);
   assert.match(cfg, /^ {2}reminder_days: int\(0,30\)$/m);
   assert.match(cfg, /^ {2}blocked_services: \[\]$/m);

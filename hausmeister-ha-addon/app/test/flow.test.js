@@ -624,3 +624,10 @@ test('0.9.0: Erinnerung an wartende Tickets einmal am Tag zur ersten Laufzeit', 
   t.state = 'verworfen';
   mod.store.save();
 });
+
+test('0.9.1: Terminal mit "--" vor bash, sonst liest ttyd das -i von bash als eigene Option', () => {
+  const a = mod.terminalArgs();
+  const i = a.indexOf('bash');
+  assert.ok(i > 0 && a[i - 1] === '--', JSON.stringify(a));
+  assert.deepStrictEqual(a.slice(0, i).filter((x) => x === '-i'), ['-i'], 'vor bash nur das -i von ttyd selbst');
+});

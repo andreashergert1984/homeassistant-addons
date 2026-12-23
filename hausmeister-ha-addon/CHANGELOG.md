@@ -1,3 +1,9 @@
+## 0.9.1
+
+Terminal works again.
+
+- The login terminal stayed black since 0.8.1: ttyd read the `-i` of `bash -i` as its own `--interface` option and crashed at start without any output, so the board could not reach it (502). The command for bash now follows `--`. Without a working terminal a login could not be renewed.
+
 ## 0.9.0
 
 Expired login, block list, reminders.

@@ -121,9 +121,11 @@ function prepareRights(user = perms.lookupUser(), { paths = rightsPaths(), fsx }
 function terminalEnv(base, proxyUrl, token) {
   return childEnv(base, { HM_PROXY_URL: proxyUrl, HM_PROXY_TOKEN: token, HM_LANG: i18n.language(), INPUTRC: '/etc/inputrc', HISTFILE: '/data/.terminal_history' });
 }
+// "--" ends the options of ttyd: without it ttyd reads the "-i" of bash as its own --interface
+// option and crashes at start (segfault, no output), and the terminal stays black.
 function terminalArgs() {
   return ['-p', String(TTYD_PORT), '-i', '127.0.0.1', '-b', '/terminal', '-W', '-w', WORK_DIR, '-d', '3', '-t', 'fontSize=14', '-t', 'titleFixed=Hausmeister',
-    'bash', '--noprofile', '--rcfile', TERMINAL_RC, '-i'];
+    '--', 'bash', '--noprofile', '--rcfile', TERMINAL_RC, '-i'];
 }
 async function startTerminal({ spawnFn = spawn, restartMs = 3000 } = {}) {
   const url = await proxy.ensure();
