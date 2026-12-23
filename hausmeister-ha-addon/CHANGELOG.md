@@ -1,3 +1,10 @@
+## 0.9.2
+
+Login at its time limit is a login error.
+
+- "Failed to authenticate: this login reached its time limit and cannot be renewed" was taken for an exhausted quota, because it also names a limit. The run then reported "quota exhausted" and the expired login was not detected. Login errors are now checked first.
+- Note: a login made with `/login` has a time limit and cannot be renewed after it. Claude Code suggests `claude setup-token` for unattended jobs.
+
 ## 0.9.1
 
 Terminal works again.

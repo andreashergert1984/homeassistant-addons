@@ -219,8 +219,9 @@ function interpretResult(phase, raw) {
   if (Array.isArray(res)) res = res.filter((m) => m && m.type === 'result').pop() || {};
   const text = typeof res.result === 'string' ? res.result : '';
   if (res.is_error) {
-    if (/limit|usage|quota|rate/i.test(text) && /reach|hit|exceed|erreicht|resets?/i.test(text)) return { kind: 'kontingent', message: text.slice(0, 300), session_id: res.session_id };
+    // Login first: "Failed to authenticate: this login reached its time limit" also names a limit.
     if (/log ?in|authenticat|credentials|api key|oauth/i.test(text)) return { kind: 'anmeldung', message: text.slice(0, 300), session_id: res.session_id };
+    if (/limit|usage|quota|rate/i.test(text) && /reach|hit|exceed|erreicht|resets?/i.test(text)) return { kind: 'kontingent', message: text.slice(0, 300), session_id: res.session_id };
     return { kind: 'fehler', message: text.slice(0, 500) || res.subtype || i18n.t('result.unknown_error'), session_id: res.session_id };
   }
   let out = res.structured_output;

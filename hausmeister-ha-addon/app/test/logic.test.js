@@ -96,6 +96,8 @@ test('Ergebnis von Claude auswerten', () => {
   const fenced = JSON.stringify({ type: 'result', result: 'x\n```json\n{"status":"umgesetzt","zusammenfassung":"z","details":"d"}\n```' });
   assert.strictEqual(L.interpretResult('umsetzen', fenced).kind, 'umgesetzt');
   assert.strictEqual(L.interpretResult('entwerfen', JSON.stringify({ is_error: true, result: "You've hit your usage limit · resets 5pm" })).kind, 'kontingent');
+  assert.strictEqual(L.interpretResult('umsetzen', JSON.stringify({ is_error: true, result: 'Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again' })).kind, 'anmeldung', 'Zeitgrenze der Anmeldung ist kein Kontingent');
+  assert.strictEqual(L.interpretResult('umsetzen', JSON.stringify({ is_error: true, result: 'Failed to authenticate. API Error: 401 OAuth access token has expired.' })).kind, 'anmeldung');
   assert.strictEqual(L.interpretResult('entwerfen', JSON.stringify({ is_error: true, result: 'Invalid API key · Please run /login' })).kind, 'anmeldung');
   assert.strictEqual(L.interpretResult('entwerfen', 'kaputt').kind, 'fehler');
   assert.strictEqual(L.interpretResult('entwerfen', JSON.stringify({ result: 'kein json' })).kind, 'fehler');
