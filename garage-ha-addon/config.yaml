@@ -1,6 +1,6 @@
 ---
 name: Garage S3 Object Storage
-version: "1.4.3"
+version: "1.4.4"
 slug: garage_s3_homeassistant
 description: >-
   Lightweight, S3-compatible object storage powered by Garage — a self-hosted
@@ -10,7 +10,6 @@ arch:
   - amd64
   - aarch64
 startup: services
-boot: auto
 
 ingress: true
 ingress_port: 3909
