@@ -1,5 +1,5 @@
 configuration:
-  registration_token: "Registration Token"
+  registration_token: "Runner token (glrt-)"
   gitlab_url: "GitLab URL"
   runner_tags: "Runner Tags"
   executor: "Executor"

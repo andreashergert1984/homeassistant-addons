@@ -3,11 +3,6 @@ set -e
 CONFIG_PATH="/data/config.toml"
 OPTIONS_PATH="/data/options.json"
 
-# Debug: Show options.json content (always print first)
-echo "===== /data/options.json content ====="
-cat "$OPTIONS_PATH" || echo "(Could not read $OPTIONS_PATH)"
-echo "======================================"
-
 # Read options from Home Assistant
 if [ -f "$OPTIONS_PATH" ]; then
   GITLAB_URL=$(jq -r '.gitlab_url' "$OPTIONS_PATH")
@@ -20,9 +15,9 @@ else
   exit 1
 fi
 
-# Debug: Show loaded variables (always print before any logic)
+# Never print the token: the add-on log is readable in the UI and ends up in bug reports.
 echo "GITLAB_URL: $GITLAB_URL"
-echo "REGISTRATION_TOKEN: $REGISTRATION_TOKEN"
+echo "REGISTRATION_TOKEN: ********"
 echo "RUNNER_TAGS: $RUNNER_TAGS"
 echo "EXECUTOR: $EXECUTOR"
 echo "DOCKER_IMAGE: $DOCKER_IMAGE"
@@ -38,24 +33,18 @@ fi
 
 if [ ! -f "$CONFIG_PATH" ]; then
   echo "Registering GitLab Runner..."
+  ARGS=(--non-interactive --url "$GITLAB_URL" --executor "$EXECUTOR" --config "$CONFIG_PATH")
   if [ "$EXECUTOR" = "docker" ]; then
-    gitlab-runner register \
-      --non-interactive \
-      --url "$GITLAB_URL" \
-      --registration-token "$REGISTRATION_TOKEN" \
-      --executor "$EXECUTOR" \
-      --docker-image "$DOCKER_IMAGE" \
-      --tag-list "$RUNNER_TAGS" \
-      --config "$CONFIG_PATH"
-  else
-    gitlab-runner register \
-      --non-interactive \
-      --url "$GITLAB_URL" \
-      --registration-token "$REGISTRATION_TOKEN" \
-      --executor "$EXECUTOR" \
-      --tag-list "$RUNNER_TAGS" \
-      --config "$CONFIG_PATH"
+    ARGS+=(--docker-image "$DOCKER_IMAGE")
   fi
+  if [[ "$REGISTRATION_TOKEN" == glrt-* ]]; then
+    # Runner authentication token: tags are set in GitLab when the runner is created
+    ARGS+=(--token "$REGISTRATION_TOKEN")
+  else
+    echo "Using a legacy registration token. Create a runner in GitLab and use its glrt- token instead."
+    ARGS+=(--registration-token "$REGISTRATION_TOKEN" --tag-list "$RUNNER_TAGS")
+  fi
+  gitlab-runner register "${ARGS[@]}"
 fi
 
 gitlab-runner run --config "$CONFIG_PATH"
