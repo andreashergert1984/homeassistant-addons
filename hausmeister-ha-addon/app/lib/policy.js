@@ -51,7 +51,8 @@ const RANGE_DOMAINS = ['number', 'input_number', 'climate', 'water_heater'];
 const GENERIC_SERVICES = ['turn_on', 'turn_off', 'toggle']; // of the domain homeassistant: any entity
 const GENERIC_SAFE = ['input_boolean', 'automation']; // switchable through homeassistant.* without release
 const TEMPERATURE_KEYS = ['temperature', 'target_temp_low', 'target_temp_high'];
-const ENTRY_RE = /^([a-z_]+)\.([a-z0-9_*]+)(?:\s+(-?\d+(?:\.\d+)?)\s*\.\.\s*(-?\d+(?:\.\d+)?))?$/;
+// "pattern [min..max] [step n] [approval]"; step and approval only matter for self_optimize.
+const ENTRY_RE = /^([a-z_]+)\.([a-z0-9_*]+)(?:\s+(-?\d+(?:\.\d+)?)\s*\.\.\s*(-?\d+(?:\.\d+)?))?(?:\s+step\s+(\d+(?:\.\d+)?))?(\s+approval)?$/;
 let actuators = [];
 // Returns the entries that were ignored.
 function setActuators(list) {
@@ -61,18 +62,22 @@ function setActuators(list) {
     const m = ENTRY_RE.exec(String(raw || '').trim().toLowerCase());
     const domainOk = m && (ACTUATOR_DOMAINS.includes(m[1]) || m[1] === 'input_number');
     const ranged = m && m[3] !== undefined;
-    if (!domainOk || (ranged && (!RANGE_DOMAINS.includes(m[1]) || Number(m[3]) > Number(m[4])))) { invalid.push(String(raw)); continue; }
+    const step = m && m[5] !== undefined ? Number(m[5]) : null;
+    if (!domainOk || ((ranged || step !== null) && !RANGE_DOMAINS.includes(m[1])) || (ranged && Number(m[3]) > Number(m[4])) || step === 0) { invalid.push(String(raw)); continue; }
     const pattern = `${m[1]}.${m[2]}`;
     actuators.push({
       pattern,
       re: new RegExp(`^${pattern.replace('.', '\\.').replace(/\*/g, '[a-z0-9_]*')}$`),
       min: ranged ? Number(m[3]) : null,
       max: ranged ? Number(m[4]) : null,
+      step,
+      approval: !!m[6],
     });
   }
   return invalid;
 }
-const actuatorList = () => actuators.map((a) => (a.min === null ? a.pattern : `${a.pattern} ${a.min}..${a.max}`));
+const actuatorList = () => actuators.map((a) => [a.pattern, a.min === null ? '' : `${a.min}..${a.max}`, a.step === null ? '' : `step ${a.step}`,
+  a.approval ? 'approval' : ''].filter(Boolean).join(' '));
 
 // A service call against the released actuators. data: service data (REST body), target: WebSocket target.
 function actuatorDenied(domain, service, data, target) {
@@ -118,6 +123,13 @@ function actuatorDenied(domain, service, data, target) {
 }
 
 const released = (id) => actuators.some((a) => a.re.test(id));
+// What self_optimize may do with an entity. approval: any matching entry asks for it. maxStep: the
+// smallest step, only if one matching entry has both a range and a step (else null).
+function autoLimits(id) {
+  const hits = actuators.filter((a) => a.re.test(id));
+  const complete = hits.some((a) => a.min !== null && a.step !== null);
+  return { approval: hits.some((a) => a.approval), maxStep: complete ? Math.min(...hits.filter((a) => a.step !== null).map((a) => a.step)) : null };
+}
 
 function serviceDenied(domain, service) {
   const d = String(domain || '').toLowerCase();
@@ -282,6 +294,6 @@ function rateTake(times, now, max = 10, windowMs = 3600000) {
 }
 
 module.exports = {
-  INGRESS_IP, ingressAllowed, READ_WS, readWsAllowed, OUR_EVENTS, BLOCKED_DEFAULT, ACTUATOR_DOMAINS, setActuators, actuatorList, actuatorDenied, released, setBlocked, blockedList, blockSelfTest, serviceDenied, wsWriteDenied, corePath, restAllowed,
+  INGRESS_IP, ingressAllowed, READ_WS, readWsAllowed, OUR_EVENTS, BLOCKED_DEFAULT, ACTUATOR_DOMAINS, setActuators, actuatorList, actuatorDenied, released, autoLimits, setBlocked, blockedList, blockSelfTest, serviceDenied, wsWriteDenied, corePath, restAllowed,
   CFG_GIT_SUBS, CFG_GIT_EXCLUDES, cfgGitArgs, cfgGitEnv, SECRET_PATHS, isActiveAdmin, rateTake,
 };

@@ -25,7 +25,7 @@ const getState = async (e) => states[e];
 const change = (entity_id, alt, neu) => ({ entity_id, alt, neu });
 
 test('Plan: nur Freigaben, Bereiche, alter Wert, ein Schritt je Entität', async (t) => {
-  policy.setActuators(['number.flow 28..38', 'switch.valve_*', 'climate.*', 'cover.*']);
+  policy.setActuators(['number.flow 28..38 step 1', 'switch.valve_*', 'climate.bad 18..22 step 0.5', 'cover.*']);
   t.after(() => { policy.setActuators([]); policy.setBlocked([]); });
   const ok = await selfopt.check([change('number.flow', '35', '34'), change('switch.valve_1', 'on', 'off'), change('climate.bad', '21', '20.5')], getState);
   assert.deepStrictEqual(ok.steps.map((s) => s.call.service), ['set_value', 'turn_off', 'set_temperature']);
@@ -37,6 +37,17 @@ test('Plan: nur Freigaben, Bereiche, alter Wert, ein Schritt je Entität', async
   assert.strictEqual(await why([change('number.flow', '35', '34'), change('number.flow', '34', '33')]), 'twice');
   assert.strictEqual(await why([change('number.flow', '35', '34')], new Set(['number.flow'])), 'twice');
   assert.strictEqual(await why([]), 'count');
+  assert.strictEqual(await why([change('number.flow', '35', '33')]), 'step');
+  assert.strictEqual(await why([change('climate.bad', '21', '20')]), 'step');
+  for (const entry of ['number.flow', 'number.flow 28..38', 'number.flow step 1']) {
+    policy.setActuators([entry]);
+    assert.strictEqual(await why([change('number.flow', '35', '34')]), 'nostep', entry);
+  }
+  policy.setActuators(['number.flow 28..38 step 1', 'switch.valve_*', 'switch.valve_1 approval']);
+  assert.strictEqual(await why([change('switch.valve_1', 'on', 'off')]), 'approval');
+  assert.deepStrictEqual(policy.actuatorList(), ['number.flow 28..38 step 1', 'switch.valve_*', 'switch.valve_1 approval']);
+  assert.deepStrictEqual(policy.setActuators(['number.a 1..2 step 0', 'switch.a step 1', 'number.a approval 1..2']).length, 3);
+  policy.setActuators(['switch.valve_*']);
   policy.setBlocked(['switch.*']);
   assert.strictEqual(await why([change('switch.valve_1', 'on', 'off')]), 'range', 'Sperrliste geht vor');
 });
@@ -48,17 +59,18 @@ test('Selbstoptimierung: umsetzen, melden, stoppen', async (t) => {
   ha.core = async (method, p, data) => { if (method === 'GET') return getState(p.split('/').pop()); calls.push([p, data]); return []; };
   ha.notify = async (title, text, o) => { notes.push({ text, o }); };
   t.after(() => { Object.assign(ha, real); policy.setActuators([]); });
-  policy.setActuators(['number.flow 28..38']);
+  policy.setActuators(['number.flow 28..38 step 1']);
   const store = new Store(path.join(tmp, 'runner.json'), null);
   const opts = { self_optimize: true };
   const runner = new Runner(store, opts);
-  const draft = (plan, evidence = ['ha-read state number.flow: 35.0']) => {
-    const tk = store.create({ title: 'x', by: 'x', state: 'entwurf' });
-    return [tk, { to: 'entwurf', result: { plan, evidence } }, new Set()];
+  const draft = (plan, evidence = ['ha-read state number.flow: 35.0'], review = { urteil: 'ok' }, source = 'board') => {
+    const tk = store.create({ title: 'x', by: 'x', state: 'entwurf', source });
+    return [tk, { to: 'entwurf', result: { plan, evidence, review } }, new Set()];
   };
   const plan = { nur_freigegebene_aktoren: true, aenderungen: [change('number.flow', '35', '34')] };
 
-  for (const args of [draft(null), draft({ ...plan, nur_freigegebene_aktoren: false }), draft(plan, [])]) {
+  for (const args of [draft(null), draft({ ...plan, nur_freigegebene_aktoren: false }), draft(plan, []),
+    draft(plan, ['x'], null), draft(plan, ['x'], { urteil: 'nachbessern' }), draft(plan, ['x'], { urteil: 'ok' }, 'todo'), draft(plan, ['x'], { urteil: 'ok' }, 'event')]) {
     assert.strictEqual(await runner.autoApply(...args), false);
     assert.strictEqual(args[0].state, 'entwurf');
   }
@@ -70,6 +82,14 @@ test('Selbstoptimierung: umsetzen, melden, stoppen', async (t) => {
   opts.self_optimize = true;
   assert.strictEqual(calls.length, 0);
 
+  // Own optimization tickets and outside tickets with the option pass.
+  opts.allow_immediate_from_outside = true;
+  assert.strictEqual(await runner.autoApply(...draft(plan, ['x'], { urteil: 'ok' }, 'todo')), true);
+  opts.allow_immediate_from_outside = false;
+  assert.strictEqual(await runner.autoApply(...draft(plan, ['x'], { urteil: 'ok' }, 'optimierung')), true);
+  calls.length = 0;
+  notes.length = 0;
+
   const args = draft(plan);
   assert.strictEqual(await runner.autoApply(...args), true);
   assert.deepStrictEqual(calls, [['/services/number/set_value', { entity_id: 'number.flow', value: 34 }]]);
@@ -80,16 +100,16 @@ test('Selbstoptimierung: umsetzen, melden, stoppen', async (t) => {
 });
 
 test('Regel 6 nennt die Freigaben, höchstens ein Optimierungsticket pro Tag', () => {
-  fs.writeFileSync(process.env.HM_OPTIONS, JSON.stringify({ run_times: ['11:00'], actuators_allowed: ['number.flow 28..38'], self_optimize: true }));
+  fs.writeFileSync(process.env.HM_OPTIONS, JSON.stringify({ run_times: ['11:00'], actuators_allowed: ['number.flow 28..38 step 1'], self_optimize: true }));
   const mod = require('../server');
   const rules = () => { mod.writeRuntimeFiles(); return fs.readFileSync(path.join(process.env.HM_WORK_DIR, 'CLAUDE.md'), 'utf8'); };
   for (const lang of ['de', 'en']) {
     i18n.setLanguage(lang);
     const out = rules();
-    assert.ok(out.includes('`number.flow 28..38`') && out.includes('auto_aktoren'), lang);
+    assert.ok(out.includes('`number.flow 28..38 step 1`') && out.includes('auto_aktoren'), lang);
     policy.setActuators([]);
     assert.strictEqual(rules(), fs.readFileSync(path.join(__dirname, '..', 'prompt', `regeln.${lang}.md`), 'utf8'), 'ohne Freigaben unverändert');
-    policy.setActuators(['number.flow 28..38']);
+    policy.setActuators(['number.flow 28..38 step 1']);
   }
   const own = () => mod.store.data.tickets.filter((x) => x.source === 'optimierung');
   const today = L.dayKey(new Date());

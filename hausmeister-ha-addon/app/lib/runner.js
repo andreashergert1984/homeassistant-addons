@@ -45,6 +45,9 @@ function reviewPrompt(t, result, stage) {
   if (result.phase === 'umsetzen' && approved) parts.push(tr('prompt.review.approved'), approved.details || '', '');
   parts.push(tr('prompt.review.result'), `status: ${result.kind}`, `zusammenfassung: ${result.summary || ''}`, '', result.details || result.message || '', '');
   if (result.question) parts.push(`frage: ${result.question}`, '');
+  // What self_optimize would execute is judged too, not only the text about it.
+  if (result.plan) parts.push(`auto_aktoren: ${JSON.stringify(result.plan)}`, '');
+  if (result.plan && result.plan.nur_freigegebene_aktoren === true) parts.push(tr('prompt.review.auto'), '');
   parts.push(tr('prompt.review.evidence'), ...((result.evidence || []).length ? result.evidence.map((e) => `- ${e}`) : [tr('prompt.review.no_evidence')]), '');
   if ((result.files || []).length || (result.api || []).length) parts.push(`geaenderte_dateien: ${(result.files || []).join(', ')}`, `ha_aenderungen: ${(result.api || []).join(', ')}`, '');
   if ((result.watch || []).length) parts.push(tr('prompt.review.watch'), ...result.watch.map((w) => `- ${w}`), '');
@@ -569,9 +572,11 @@ class Runner {
       this.store.move(t, 'erledigt', ACTOR.caretaker, tr('selfopt.nothing'));
       return true;
     }
-    const checked = (res.evidence || []).length
-      ? await selfopt.check(plan.aenderungen, (e) => ha.core('GET', `/states/${e}`), stepped)
-      : { ok: false, why: 'evidence', entity: '' };
+    // Tickets from the todo list or events follow allow_immediate_from_outside.
+    const outside = ['todo', 'event'].includes(t.source) && !this.opts.allow_immediate_from_outside;
+    // Fail closed: without a positive verdict of the review model nothing is applied.
+    const blocker = outside ? 'outside' : !res.review ? 'review' : !(res.evidence || []).length ? 'evidence' : null;
+    const checked = blocker ? { ok: false, why: blocker, entity: '' } : await selfopt.check(plan.aenderungen, (e) => ha.core('GET', `/states/${e}`), stepped);
     if (!checked.ok) {
       this.store.comment(t, ACTOR.caretaker, tr('selfopt.needs_approval', { reason: `${tr(`selfopt.why.${checked.why}`)} ${checked.entity}`.trim() }));
       return false;

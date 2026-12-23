@@ -80,14 +80,20 @@ What the add-on does to protect your installation:
   select, humidifier, vacuum, lawn_mower, siren, media_player, button and `homeassistant.turn_on/off/toggle`
   pass the proxy only for entities in `actuators_allowed` (empty by default), also in the terminal. Format:
   `domain.pattern` with `*`, for number, input_number, climate and water_heater optionally `min..max`, e.g.
-  `number.heat_pump_flow_temp 28..38`. All matching ranges apply. Calls by area, device, label or `all`
+  `number.heat_pump_flow_temp 28..38 step 1 approval` (range, step and approval are each optional, in this
+  order). All matching ranges apply. Check what an entity really controls before releasing it: a climate
+  entity can set a flow temperature, not a room temperature. Calls by area, device, label or `all`
   are refused; locks, alarm panels and `blocked_services` always win. Not covered: scripts, automations,
   `scene.turn_on`, MQTT and services of integrations can still move actuators; only the rules forbid that.
 - **Self-optimization** (`self_optimize`, off by default): a draft that lists only changes of released
   actuators (numbers, target temperatures, selections, on/off of switch, light, fan, humidifier; at most
   ten) is applied by the server without approval, after checking releases, ranges, the old value and that
   evidence is given. Files, automations and integrations always need approval, as do drafts the reviewer
-  objects to. One step per entity and run, at most one own optimization ticket per day (at the first run
+  objects to. Numbers and temperatures additionally need an entry with range **and** `step`, and the
+  change from the live value must not exceed the step. Entries with `approval` are never applied alone.
+  Without a verdict `ok` of the review model (off, quota, error) nothing is applied, neither are tickets
+  from the todo list or events while `allow_immediate_from_outside` is off (own optimization tickets
+  are). `step` is not checked in implementations you approve. One step per entity and run, at most one own optimization ticket per day (at the first run
   time). The notification names old value, new value and way back. Stop: button on the board or in the
   notification (takes effect before the next call), or switch the option off.
 - **No Supervisor token for Claude:** neither Claude nor the terminal gets it. Each Claude call gets a
@@ -363,7 +369,9 @@ Was das Add-on zum Schutz deiner Installation tut:
   number, select, humidifier, vacuum, lawn_mower, siren, media_player, button und
   `homeassistant.turn_on/off/toggle` lässt der Proxy nur für Entitäten aus `actuators_allowed` durch
   (Vorgabe leer), auch im Terminal. Format: `domain.muster` mit `*`, für number, input_number, climate und
-  water_heater optional `min..max`, z. B. `number.vorlauf_temp 28..38`. Alle passenden Bereiche gelten.
+  water_heater optional `min..max`, z. B. `number.vorlauf_temp 28..38 step 1 approval` (Bereich, step und approval sind jeweils optional, in dieser
+  Reihenfolge). Alle passenden Bereiche gelten. Vor der Freigabe prüfen, was eine Entität wirklich stellt:
+  Eine climate-Entität kann die Vorlauftemperatur stellen, nicht die Raumtemperatur.
   Aufrufe über Bereich, Gerät, Label oder `all` werden abgelehnt; Schlösser, Alarmanlagen und
   `blocked_services` haben immer Vorrang. Nicht abgedeckt: Skripte, Automationen, `scene.turn_on`, MQTT und
   Dienste von Integrationen können weiterhin Aktoren bewegen; das verbieten nur die Regeln.
@@ -371,7 +379,12 @@ Was das Add-on zum Schutz deiner Installation tut:
   freigegebenen Aktoren enthält (Zahlen, Solltemperaturen, Auswahlen, on/off von switch, light, fan,
   humidifier; höchstens zehn), setzt der Server ohne Freigabe um, nachdem er Freigaben, Bereiche, den
   alten Wert und die angegebenen Belege geprüft hat. Dateien, Automationen und Integrationen brauchen
-  immer eine Freigabe, ebenso Entwürfe mit Einwänden des Prüfmodells. Ein Schritt je Entität und Lauf,
+  immer eine Freigabe, ebenso Entwürfe mit Einwänden des Prüfmodells. Zahlen- und Temperaturwerte
+  brauchen zusätzlich einen Eintrag mit Bereich **und** `step`, und die Änderung zum aktuellen Wert darf
+  den Schritt nicht überschreiten. Einträge mit `approval` werden nie allein umgesetzt. Ohne Urteil `ok`
+  des Prüfmodells (aus, Kontingent, Fehler) wird nichts umgesetzt, ebenso keine Tickets aus To-do-Liste
+  oder Ereignissen, solange `allow_immediate_from_outside` aus ist (eigene Optimierungstickets schon).
+  `step` wird bei von dir freigegebenen Umsetzungen nicht geprüft. Ein Schritt je Entität und Lauf,
   höchstens ein eigenes Optimierungsticket pro Tag (zur ersten Laufzeit). Die Meldung nennt alten Wert,
   neuen Wert und Rückweg. Stoppen: Knopf im Board oder in der Meldung (wirkt vor dem nächsten Aufruf),
   oder die Option ausschalten.

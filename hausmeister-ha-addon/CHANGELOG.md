@@ -1,3 +1,14 @@
+## 0.13.1
+
+Tighter limits for self-optimization.
+
+- Entries of `actuators_allowed` take `step n` and `approval`, e.g. `number.flow_temp 28..38 step 1`.
+- Numbers and temperatures are applied without approval only if the entry has a range and a step; the change is checked against the live value.
+- Entries with `approval` are never applied without approval.
+- Fail closed: without a verdict `ok` of the review model (off, quota, error) the ticket waits for approval. The review model now sees the plan.
+- Tickets from the todo list or events are not applied on their own while `allow_immediate_from_outside` is off.
+- Examples no longer suggest releasing all climate entities: a climate entity can set a flow temperature.
+
 ## 0.13.0
 
 Released actuators: the Hausmeister may optimize the house within limits you set.

@@ -280,9 +280,9 @@ test('Benachrichtigungen mit Nonce, Admins, Grenze je Stunde, flüchtige Dateien
   assert.ok(L.isVolatile('zigbee2mqtt/coordinator.json', ['zigbee2mqtt/coordinator.json']));
 });
 
-test('Add-on-Konfiguration 0.13.0: Optionen, Übersetzungen, Backup-Ausschlüsse, cfg-git im Image', () => {
+test('Add-on-Konfiguration 0.13.1: Optionen, Übersetzungen, Backup-Ausschlüsse, cfg-git im Image', () => {
   const cfg = fs.readFileSync(path.join(ROOT, 'config.yaml'), 'utf8');
-  assert.match(cfg, /^version: "0\.13\.0"$/m);
+  assert.match(cfg, /^version: "0\.13\.1"$/m);
   assert.match(cfg, /^ {2}reminder_days: 3$/m);
   assert.match(cfg, /^ {2}reminder_days: int\(0,30\)$/m);
   assert.match(cfg, /^ {2}blocked_services: \[\]$/m);
@@ -341,7 +341,7 @@ test('Freigegebene Aktoren: Muster, Bereiche, Ziele, Vorrang der Sperrliste', ()
   const rest = (svc, data) => P.restAllowed('write', 'POST', `/services/${svc}`, JSON.stringify(data));
   const ws = (svc, extra) => { const [domain, service] = svc.split('.'); return !P.wsWriteDenied('call_service', { domain, service, ...extra }); };
   try {
-    assert.deepStrictEqual(P.setActuators(['number.hp_z1_* ', 'number.hp_z1_heat 28..38', 'switch.valve_*', 'climate.*', 'climate.bad 18..22', 'input_number.x 1..5',
+    assert.deepStrictEqual(P.setActuators(['number.hp_z1_* ', 'number.hp_z1_heat 28..38', 'switch.valve_*', 'climate.bad 18..22', 'input_number.x 1..5',
       '*', 'lock.*', 'switch.a 1..2', 'number.a 5..1', 'kaputt']), ['*', 'lock.*', 'switch.a 1..2', 'number.a 5..1', 'kaputt']);
     assert.ok(rest('switch/turn_on', { entity_id: 'switch.valve_1' }));
     assert.ok(ws('switch.turn_on', { target: { entity_id: ['switch.valve_1', 'switch.valve_2'] } }));

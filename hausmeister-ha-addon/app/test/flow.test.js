@@ -770,7 +770,7 @@ test('Selbstoptimierung im Lauf: Entwurf wird ohne Freigabe umgesetzt, Stopp-Kno
   const policy = require('../lib/policy');
   const extra = path.join(tmp, 'fake-extra.json');
   const admin = { user_id: 'admin1' };
-  policy.setActuators(['number.flow 28..38']);
+  policy.setActuators(['number.flow 28..38 step 1']);
   mod.opts.self_optimize = true;
   fs.writeFileSync(extra, JSON.stringify({ belege: ['ha-read state number.flow: 35.0'], auto_aktoren: { nur_freigegebene_aktoren: true, aenderungen: [{ entity_id: 'number.flow', alt: '35', neu: '34' }] } }));
   try {
@@ -779,6 +779,8 @@ test('Selbstoptimierung im Lauf: Entwurf wird ohne Freigabe umgesetzt, Stopp-Kno
     await mod.runner.cycle('von Hand', 'x', [t.id]);
     assert.deepStrictEqual(bodies.filter((b) => b.url === '/api/services/number/set_value').map((b) => JSON.parse(b.body)), [{ entity_id: 'number.flow', value: 34 }]);
     assert.strictEqual(t.state, 'erledigt');
+    const review = fs.readFileSync(path.join(tmp, 'review-args.log'), 'utf8').trim().split('\n').pop();
+    assert.ok(review.includes('auto_aktoren') && /(sofort ohne einen Menschen|immediately without a person)/.test(review), 'Prüfer kennt Plan und Folge');
     const stop = (nonce) => mod.onEvent({ event_type: 'mobile_app_notification_action', data: { action: `HAUSMEISTER_STOPP_${t.id}_${nonce}` }, context: admin });
     await stop('0'.repeat(16));
     assert.strictEqual(mod.runner.selfOptimizing(), true, 'falsche Nonce');

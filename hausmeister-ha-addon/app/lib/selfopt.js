@@ -37,6 +37,8 @@ async function check(changes, getState, stepped = new Set()) {
     const no = (why) => ({ ok: false, why, entity });
     if (!/^[a-z0-9_]+\.[a-z0-9_]+$/.test(entity) || !policy.released(entity)) return no('released');
     if (stepped.has(entity) || steps.some((s) => s.entity === entity)) return no('twice');
+    const limits = policy.autoLimits(entity);
+    if (limits.approval) return no('approval');
     const value = String(c.neu === undefined || c.neu === null ? '' : c.neu).trim();
     const call = serviceFor(entity, value);
     if (!call) return no('kind');
@@ -46,6 +48,11 @@ async function check(changes, getState, stepped = new Set()) {
     const old = state ? currentValue(entity, state) : undefined;
     if (old === undefined || old === null || ['unavailable', 'unknown'].includes(state.state)) return no('state');
     if (!same(old, c.alt) || same(old, value)) return no('old');
+    // Numbers and temperatures: only with range and step, measured from the live value.
+    if (['set_value', 'set_temperature'].includes(call.service)) {
+      if (limits.maxStep === null) return no('nostep');
+      if (!isNumber(old) || Math.abs(Number(value) - Number(old)) > limits.maxStep + 1e-9) return no('step');
+    }
     // The way back must be a call of the same kind.
     if (!serviceFor(entity, String(old))) return no('kind');
     steps.push({ entity, old: String(old), value, call });
