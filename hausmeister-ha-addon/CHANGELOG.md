@@ -1,3 +1,9 @@
+## 0.9.2
+
+Cleanup of the add-on configuration.
+
+- Settings that only repeated the Home Assistant defaults are removed from `config.yaml`. Behaviour is unchanged.
+
 ## 0.9.1
 
 Terminal works again.
