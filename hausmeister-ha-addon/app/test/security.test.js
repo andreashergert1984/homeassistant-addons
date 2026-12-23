@@ -279,15 +279,15 @@ test('Benachrichtigungen mit Nonce, Admins, Grenze je Stunde, flüchtige Dateien
   assert.ok(L.isVolatile('zigbee2mqtt/coordinator.json', ['zigbee2mqtt/coordinator.json']));
 });
 
-test('Add-on-Konfiguration 0.9.2: Optionen, Übersetzungen, Backup-Ausschlüsse, cfg-git im Image', () => {
+test('Add-on-Konfiguration 0.10.0: Optionen, Übersetzungen, Backup-Ausschlüsse, cfg-git im Image', () => {
   const cfg = fs.readFileSync(path.join(ROOT, 'config.yaml'), 'utf8');
-  assert.match(cfg, /^version: "0\.9\.2"$/m);
+  assert.match(cfg, /^version: "0\.10\.0"$/m);
   assert.match(cfg, /^ {2}reminder_days: 3$/m);
   assert.match(cfg, /^ {2}reminder_days: int\(0,30\)$/m);
   assert.match(cfg, /^ {2}blocked_services: \[\]$/m);
   assert.match(cfg, /^ {2}allow_immediate_from_outside: false$/m);
   assert.match(cfg, /^ {2}allow_immediate_from_outside: bool$/m);
-  for (const x of ['home/.claude/.credentials.json', 'home/.claude/projects', 'home/.claude/projects/*', 'configgit', 'configgit/*']) assert.ok(cfg.includes(`  - "${x}"\n`), x);
+  for (const x of ['home/.claude/.credentials.json', 'home/.claude/projects', 'home/.claude/projects/*', 'configgit', 'configgit/*', 'oauth-token']) assert.ok(cfg.includes(`  - "${x}"\n`), x);
   assert.match(cfg, /^hassio_role: manager$/m);
   for (const lang of ['de', 'en']) {
     const tr = fs.readFileSync(path.join(ROOT, 'translations', `${lang}.yaml`), 'utf8');

@@ -168,3 +168,12 @@ test('Erinnerung: Tickets, die auf einen Menschen warten', () => {
   const t = { id: 7, title: 'T7', state: 'pruefen', updated: new Date(now).toISOString(), history: [{ at: new Date(now - 10 * day).toISOString(), to: 'pruefen' }, { at: new Date(now - day).toISOString(), to: 'umsetzen' }, { at: new Date(now - 4 * day).toISOString(), to: 'pruefen' }] };
   assert.strictEqual(L.staleWaiting([t], 3, now)[0].days, 4);
 });
+
+test('Token: Plausibilität und Fingerabdruck', () => {
+  assert.ok(L.tokenValid('sk-ant-oat01-abcdefghijklmnopqrstuvwxyz_0123'));
+  assert.ok(!L.tokenValid('kurz'));
+  assert.ok(!L.tokenValid('mit leerzeichen 0123456789abcdef'));
+  assert.ok(!L.tokenValid('zeile1\nzeile2-0123456789abcdef'));
+  assert.strictEqual(L.fingerprint('a').length, 16);
+  assert.notStrictEqual(L.fingerprint('a'), L.fingerprint('b'));
+});

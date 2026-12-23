@@ -1,6 +1,6 @@
 ---
 name: Hausmeister
-version: "0.9.2"
+version: "0.10.0"
 slug: hausmeister
 description: >-
   Smart home tickets that Claude Code works on after your approval:
@@ -40,6 +40,7 @@ backup_exclude:
   - "home/.claude/projects/*"
   - "configgit"
   - "configgit/*"
+  - "oauth-token"
 
 options:
   run_times:

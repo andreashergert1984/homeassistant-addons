@@ -1,3 +1,12 @@
+## 0.10.0
+
+Long-lived login with a token, the login of the terminal as fallback.
+
+- A login with `/login` expires after a while and cannot be renewed then. New on the tab Login: paste a token from `claude setup-token` (run it in the terminal there) and save it. It is stored in `/data/oauth-token` (only root, 0600), left out of Home Assistant backups and closed to Claude's Read and Edit tools.
+- Both ways together: when a token is saved, every Claude call uses it first. If it is refused, the add-on remembers that (only a fingerprint) and runs the same ticket once more with the login of the terminal. Only when both fail does the login count as expired, with one notification.
+- The board shows the state of the token (none, in use, refused); the sensor `sensor.hausmeister_offen` has the attribute `token`.
+- Honest note: Claude needs the token in its environment, so commands that Claude runs can see it, like they can read the login file in an implementation.
+
 ## 0.9.2
 
 Login at its time limit is a login error.

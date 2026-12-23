@@ -314,6 +314,11 @@ function loginState(hasCredentials, credMtimeMs, failedAt) {
   return 'ok';
 }
 
+// Token of `claude setup-token`: one line, no spaces, plausible length. Only a sanity check.
+const tokenValid = (t) => /^[A-Za-z0-9_\-.]{20,500}$/.test(String(t || ''));
+// Short fingerprint to remember a refused token without storing it.
+const fingerprint = (t) => require('crypto').createHash('sha256').update(String(t || '')).digest('hex').slice(0, 16);
+
 // Tickets that wait for a person (draft, question, acceptance) for at least `days` days, counted
 // from their last change of state. Oldest first.
 const WAITING_STATES = ['entwurf', 'rueckfrage', 'umgesetzt', 'pruefen'];
@@ -335,4 +340,4 @@ function slug(s) {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'ticket';
 }
 
-module.exports = { loginState, WAITING_STATES, staleWaiting, STATE_KEYS, states, stateLabel, ACTIONS, actionLabel, actionsFor, applyAction, ACTOR, REASON, actorLabel, reasonLabel, CATEGORY_KEYS, categories, INSPECTION_DAYS, inspectionDue, shrunkList, parseTimes, dueTimes, nextRun, dayKey, pickQueue, compareWatch, confirmWatch, watchAlarm, interpretResult, RESULT_SCHEMA, slug, sameKey, VOLATILE, isVolatile, neverVolatile, parseIntake, stepText, parseStream, quotaFrom, quotaBlocks, notifyActions, parseNotifyAction };
+module.exports = { loginState, tokenValid, fingerprint, WAITING_STATES, staleWaiting, STATE_KEYS, states, stateLabel, ACTIONS, actionLabel, actionsFor, applyAction, ACTOR, REASON, actorLabel, reasonLabel, CATEGORY_KEYS, categories, INSPECTION_DAYS, inspectionDue, shrunkList, parseTimes, dueTimes, nextRun, dayKey, pickQueue, compareWatch, confirmWatch, watchAlarm, interpretResult, RESULT_SCHEMA, slug, sameKey, VOLATILE, isVolatile, neverVolatile, parseIntake, stepText, parseStream, quotaFrom, quotaBlocks, notifyActions, parseNotifyAction };

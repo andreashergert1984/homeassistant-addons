@@ -386,7 +386,31 @@ function renderLogin() {
     : state.login_state === 'expired'
     ? `<h2>${esc(t('login.heading_expired'))}</h2><p>${esc(t('login.expired'))}</p><ol><li>${inline(t('login.step1'))}</li><li>${inline(t('login.step2'))}</li><li>${inline(t('login.step3'))}</li></ol>`
     : `<h2>${esc(t('login.heading_todo'))}</h2><ol><li>${inline(t('login.step1'))}</li><li>${inline(t('login.step2'))}</li><li>${inline(t('login.step3'))}</li></ol>`;
+  renderToken();
   if (!$('#term').src) $('#term').src = 'terminal/';
+}
+
+// Long-lived token (claude setup-token). Only re-rendered when its state changes, so typing is
+// not interrupted by the periodic refresh.
+let tokenShown = null;
+function renderToken() {
+  const st = state.token_state || 'none';
+  if (tokenShown === st) return;
+  tokenShown = st;
+  const status = { none: t('token.state_none'), ok: t('token.state_ok'), failed: t('token.state_failed') }[st] || st;
+  $('#tokenbox').innerHTML = `<h2>${esc(t('token.heading'))}</h2><p>${esc(t('token.intro'))}</p>`
+    + `<p><strong>${esc(status)}</strong></p>`
+    + `<ol><li>${inline(t('token.step1'))}</li><li>${inline(t('token.step2'))}</li></ol>`
+    + `<p><input id="tokenin" type="password" autocomplete="off" spellcheck="false" placeholder="${esc(t('token.placeholder'))}" style="width:100%;max-width:520px"></p>`
+    + `<p><button id="tokensave" class="primary">${esc(t('token.save'))}</button> ${st !== 'none' ? `<button id="tokendel">${esc(t('token.remove'))}</button>` : ''}</p>`;
+  $('#tokensave').onclick = (e) => act(e.currentTarget, async () => {
+    const v = $('#tokenin').value.trim();
+    if (!v) throw new Error(t('token.empty'));
+    await api('api/login/token', { token: v });
+    tokenShown = null;
+    await load();
+  }, t('token.saved'));
+  if ($('#tokendel')) $('#tokendel').onclick = (e) => { if (confirm(t('token.confirm_remove'))) act(e.currentTarget, async () => { await api('api/login/token', { token: '' }); tokenShown = null; await load(); }, t('token.removed')); };
 }
 
 let offline = false;
