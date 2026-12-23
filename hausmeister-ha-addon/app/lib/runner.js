@@ -27,7 +27,7 @@ const WEB = ['home-assistant.io', 'www.home-assistant.io', 'github.com', 'raw.gi
 // Drafts and inspections: secrets.yaml and core.config_entries stay readable for the draft user
 // (Home Assistant writes them with 0644), so the shell gets no command that opens files. Files are
 // read and searched only with Read, Grep and Glob, to which the deny rules below apply (checked
-// with 2.1.326 and again with 2.1.337: Grep and Glob refuse a denied path and leave denied files out of a search).
+// with 2.1.326 and again with 2.1.337 and 2.1.357: Grep and Glob refuse a denied path and leave denied files out of a search).
 // ha-read and cfg-git go through the proxy; echo, printf and date open no files.
 const READ_BASH = ['ha-read', 'cfg-git', 'echo', 'printf', 'date'];
 const READ_TOOLS = ['Read', 'Glob', 'Grep', 'WebSearch', ...WEB, ...READ_BASH.map((c) => `Bash(${c}:*)`)];

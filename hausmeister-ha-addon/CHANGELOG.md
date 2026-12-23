@@ -1,3 +1,10 @@
+## 0.13.2
+
+Claude Code 2.1.357.
+
+- Claude Code updated from 2.1.337 to 2.1.357. Among other fixes, a call without tools (the review model) no longer makes up tool calls and test results, and `claude setup-token` prints its token without a line break in narrow terminals.
+- The deny rules were checked again with 2.1.357 against a test configuration, for drafts and for implementations: Read refuses `secrets.yaml` (also in subfolders), `.storage/auth*`, `.storage/core.config_entries`, `.storage/*credential*` and the token file, and Grep and Glob leave these files out.
+
 ## 0.13.1
 
 Tighter limits for self-optimization.
