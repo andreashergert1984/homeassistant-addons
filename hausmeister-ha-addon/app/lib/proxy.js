@@ -75,7 +75,7 @@ function createProxy(backend = {}) {
     }
     const sub = policy.corePath(req.url);
     if (sub === null) return deny(res, `${mode} ${method} ${p}`);
-    if (!policy.restAllowed(mode, method, sub)) return deny(res, `${mode} ${method} /core/api${sub}`);
+    if (!policy.restAllowed(mode, method, sub, body)) return deny(res, `${mode} ${method} /core/api${sub}`);
     const query = String(req.url).includes('?') ? `?${String(req.url).split('?').slice(1).join('?')}` : '';
     try {
       const r = await be.core(method, sub + query, body);

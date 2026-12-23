@@ -51,9 +51,12 @@ const opts = {
   reminder_days: raw.reminder_days === undefined ? 3 : Number(raw.reminder_days),
   review_model: raw.review_model === undefined ? 'opus' : String(raw.review_model || '').trim(),
   blocked_services: Array.isArray(raw.blocked_services) ? raw.blocked_services : [],
+  actuators_allowed: Array.isArray(raw.actuators_allowed) ? raw.actuators_allowed : [],
+  self_optimize: raw.self_optimize === true,
   panel_url: '',
 };
 policy.setBlocked(opts.blocked_services);
+for (const e of policy.setActuators(opts.actuators_allowed)) console.error(`[hausmeister] actuators_allowed: invalid entry ignored: ${e}`);
 // Until Home Assistant answers, "auto" means English.
 i18n.setLanguage(i18n.resolve(opts.language, null));
 
@@ -72,11 +75,19 @@ function exportWissen({ share = SHARE, wissen = WISSEN } = {}) {
   try { if (fs.existsSync(wissen)) writeFile(path.join(share, 'WISSEN.md'), fs.readFileSync(wissen, 'utf8')); } catch (e) { console.error('[hausmeister] knowledge export:', e.message); }
 }
 
+// Hard rule 6 names the released actuators; without any the file stays as it is.
+function actuatorRules(rules) {
+  const list = policy.actuatorList().map((e) => `\`${e}\``).join(', ');
+  if (!list) return rules;
+  const text = [tr('prompt.rules_actuators', { list }), opts.self_optimize ? tr('prompt.rules_self_optimize') : ''].filter(Boolean).join(' ');
+  return rules.replace(/^6\. .*$/m, () => text);
+}
+
 // Files Claude and the terminal read, in the active language: rules (CLAUDE.md), the
 // greeting of the login terminal and, if missing, the knowledge file of the house.
 function writeRuntimeFiles({ work = WORK_DIR, rc = TERMINAL_RC, share = SHARE, wissen = WISSEN } = {}) {
   const lang = i18n.language();
-  writeFile(path.join(work, 'CLAUDE.md'), fs.readFileSync(path.join(__dirname, 'prompt', `regeln.${lang}.md`), 'utf8'));
+  writeFile(path.join(work, 'CLAUDE.md'), actuatorRules(fs.readFileSync(path.join(__dirname, 'prompt', `regeln.${lang}.md`), 'utf8')));
   writeFile(rc, `[ -r /etc/bash.bashrc ] && . /etc/bash.bashrc\ncd ${work}\necho\necho ${JSON.stringify(tr('terminal.hello'))}\necho ${JSON.stringify(tr('terminal.helpers'))}\necho\n`);
   if (!fs.existsSync(wissen)) {
     // Once: take over the file from before 0.8.0.
@@ -266,6 +277,12 @@ async function onEvent(ev) {
     const good = a.nonce && t.notify_nonce && a.nonce.length === t.notify_nonce.length
       && crypto.timingSafeEqual(Buffer.from(a.nonce), Buffer.from(t.notify_nonce));
     if (!good) { console.error(`[hausmeister] #${t.id}: notification action ${a.key} ignored, ${a.nonce ? 'outdated' : 'without'} nonce`); return; }
+    if (a.key === 'stopp') {
+      t.notify_nonce = null;
+      runner.stopSelfOptimize(true, by);
+      publish().catch(() => {});
+      return;
+    }
     try {
       const text = ev.data.reply_text;
       const to = L.applyAction(t, a.key, text);
@@ -304,6 +321,16 @@ function maybeInspection(key) {
   console.log(`[hausmeister] inspection #${t.id} created`);
 }
 
+// self_optimize: at most one optimization ticket of our own per day, at the first run time, and
+// none while the previous one still waits.
+function maybeOptimize(key) {
+  const [day, time] = key.split(' ');
+  if (time !== opts.run_times[0] || !runner.selfOptimizing() || !policy.actuatorList().length) return;
+  if (store.data.tickets.some((t) => t.source === 'optimierung' && (L.dayKey(new Date(t.created)) === day || !['erledigt', 'verworfen'].includes(t.state)))) return;
+  const t = store.create({ title: tr('selfopt.title', { day }), text: tr('selfopt.text'), by: ACTOR.caretaker, source: 'optimierung', state: 'entwerfen' });
+  console.log(`[hausmeister] optimization #${t.id} created`);
+}
+
 // Once a day at the first run time: tickets that wait for a person for reminder_days days or more.
 async function maybeRemind(key) {
   const [day, time] = key.split(' ');
@@ -322,6 +349,7 @@ async function tick() {
   for (const key of L.dueTimes(opts.run_times, new Date(), fired)) {
     fired.add(key);
     maybeInspection(key);
+    maybeOptimize(key);
     maybeRemind(key).catch((e) => console.error('[hausmeister] reminder:', e.message));
     console.log(`[hausmeister] scheduled run ${key}`);
     runner.cycle(`${REASON.schedule} ${key.split(' ')[1]}`).then(() => publish()).catch((e) => console.error(e));
@@ -392,6 +420,7 @@ async function route(req, res) {
       return send(res, 200, {
         tickets: store.data.tickets.map((t) => view(t, false)).sort((a, b) => b.updated.localeCompare(a.updated)),
         runs: store.data.runs.slice(0, 30).map((r) => ({ ...r, reason_label: L.reasonLabel(r.reason), by_label: L.actorLabel(r.by) })), busy: runner.busy, current: runner.current && { ...runner.current, steps: runner.current.steps.slice(-15) }, logged_in: runner.loggedIn(), login_state: runner.loginState(), token_state: runner.tokenState(), file_login_state: runner.fileLoginState(),
+        self_optimize: { enabled: opts.self_optimize, paused: !!store.data.self_optimize_paused },
         suggestions: (store.data.suggestions || []).slice().reverse(), kategorien: L.categories(),
         inspecting: store.data.tickets.some((t) => t.kind === 'rundgang' && ['entwerfen', 'in_arbeit'].includes(t.state)),
         quota: store.data.quota || null, max_quota_percent: opts.max_quota_percent, quota_blocked: runner.quotaBlocked(), watchdog: store.data.watchdog || null,
@@ -486,6 +515,12 @@ async function route(req, res) {
       publish().catch(() => {});
       return send(res, 200, { token_state: st });
     }
+    if (req.method === 'POST' && p === '/api/self-optimize') {
+      const b = await readBody(req);
+      runner.stopSelfOptimize(b.stop !== false, who(req));
+      publish().catch(() => {});
+      return send(res, 200, { paused: !!store.data.self_optimize_paused });
+    }
     if (req.method === 'POST' && p === '/api/cancel') return send(res, 200, { cancelled: runner.cancel() });
     if (req.method === 'GET' && p === '/api/backups') return send(res, 200, await git.log(50));
     return send(res, 404, { error: tr('err.not_found') });
@@ -544,6 +579,6 @@ async function main() {
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });
 
 module.exports = {
-  route, onUpgrade, store, runner, proxy, opts, onEvent, deps, resetAuthCache, intake, maybeInspection, maybeRemind, applyLanguage, writeRuntimeFiles, exportWissen,
+  route, onUpgrade, store, runner, proxy, opts, onEvent, deps, resetAuthCache, intake, maybeInspection, maybeOptimize, maybeRemind, applyLanguage, writeRuntimeFiles, exportWissen,
   prepareRights, rightsPaths, terminalEnv, terminalArgs, startTerminal,
 };

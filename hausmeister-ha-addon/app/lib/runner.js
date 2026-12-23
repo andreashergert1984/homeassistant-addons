@@ -9,6 +9,7 @@ const ha = require('./ha');
 const git = require('./git');
 const L = require('./logic');
 const policy = require('./policy');
+const selfopt = require('./selfopt');
 const i18n = require('./i18n');
 
 const tr = i18n.t;
@@ -386,6 +387,7 @@ class Runner {
         await ha.notify(tr('notify.title'), run.note, { service: this.opts.notify_service, id: 'hausmeister_sperre', url: this.opts.panel_url });
         return run;
       }
+      const stepped = new Set(); // at most one step per entity and run
       for (const { t, phase } of queue) {
         if (t.state !== phase) continue;
         let r = await this.process(t, phase, { quiet: true });
@@ -396,7 +398,8 @@ class Runner {
         }
         // Second opinion before the result reaches a person; a draft with objections is redone once.
         r = await this.reviewStep(t, phase, r);
-        if (r.to && r.result) await this.tell(t, r.to, r.result);
+        const applied = phase === 'entwerfen' && await this.autoApply(t, r, stepped);
+        if (!applied && r.to && r.result) await this.tell(t, r.to, r.result);
         run.tickets.push({ id: t.id, phase, kind: r.kind });
         if (r.kind === 'anmeldung' && r.auth !== 'token') await this.loginFailed(r.message, r.auth);
         else if (r.kind !== 'kontingent' && this.store.data.login_failed_at) { delete this.store.data.login_failed_at; this.store.save(); }
@@ -497,7 +500,7 @@ class Runner {
       if (r.session_id) t.session_id = r.session_id;
       Object.assign(result, { kind: r.kind, message: r.message, cost: r.cost, turns: r.turns, denied: r.denied });
       r.auth = result.auth;
-      if (r.out) Object.assign(result, { summary: r.out.zusammenfassung, details: r.out.details, question: r.out.frage, files: r.out.geaenderte_dateien || [], api: r.out.ha_aenderungen || [], test: r.out.test, evidence: r.out.belege || [], lesson: r.out.lehre || '' });
+      if (r.out) Object.assign(result, { summary: r.out.zusammenfassung, details: r.out.details, question: r.out.frage, files: r.out.geaenderte_dateien || [], api: r.out.ha_aenderungen || [], test: r.out.test, evidence: r.out.belege || [], lesson: r.out.lehre || '', plan: r.out.auto_aktoren || null });
       if (result.lesson) this.learn(String(result.lesson).slice(0, 300), t.id);
 
       if (t.kind === 'rundgang' && r.kind === 'entwurf') {
@@ -542,6 +545,61 @@ class Runner {
       if (!quiet) await this.tell(t, 'fehler', result);
       return { kind: 'fehler', to: 'fehler', result };
     }
+  }
+
+  selfOptimizing() { return !!this.opts.self_optimize && !this.store.data.self_optimize_paused; }
+
+  stopSelfOptimize(stop, by) {
+    this.store.data.self_optimize_paused = !!stop;
+    this.store.save();
+    console.log(`[hausmeister] self-optimization ${stop ? 'stopped' : 'resumed'} by ${by}`);
+    if (this.onChange) this.onChange();
+  }
+
+  // self_optimize: carries out a draft that only adjusts released actuators. true: handled here,
+  // the normal notification is not needed.
+  async autoApply(t, r, stepped) {
+    const res = r.result;
+    const plan = res && res.plan;
+    if (!this.selfOptimizing() || t.kind === 'rundgang' || r.to !== 'entwurf' || t.state !== 'entwurf') return false;
+    if (!plan || plan.nur_freigegebene_aktoren !== true || !Array.isArray(plan.aenderungen)) return false;
+    if (res.review && res.review.urteil !== 'ok') return false;
+    // An optimization with nothing to change is closed quietly.
+    if (t.source === 'optimierung' && !plan.aenderungen.length) {
+      this.store.move(t, 'erledigt', ACTOR.caretaker, tr('selfopt.nothing'));
+      return true;
+    }
+    const checked = (res.evidence || []).length
+      ? await selfopt.check(plan.aenderungen, (e) => ha.core('GET', `/states/${e}`), stepped)
+      : { ok: false, why: 'evidence', entity: '' };
+    if (!checked.ok) {
+      this.store.comment(t, ACTOR.caretaker, tr('selfopt.needs_approval', { reason: `${tr(`selfopt.why.${checked.why}`)} ${checked.entity}`.trim() }));
+      return false;
+    }
+    const done = [];
+    let error = '';
+    for (const s of checked.steps) {
+      // The stop button and an approval or rejection by a person take effect between two calls.
+      if (!this.selfOptimizing() || t.state !== 'entwurf') { error = tr('selfopt.stopped'); break; }
+      stepped.add(s.entity);
+      try {
+        await ha.core('POST', `/services/${s.call.domain}/${s.call.service}`, s.call.data);
+        done.push(s);
+      } catch (e) { error = e.message; break; }
+    }
+    if (t.state !== 'entwurf' && !done.length) return true;
+    const lines = done.map((s) => tr('selfopt.line', { entity: s.entity, old: s.old, value: s.value }));
+    const to = error ? 'fehler' : 'erledigt';
+    const summary = error ? tr('selfopt.failed', { n: done.length, message: error }) : tr('selfopt.done', { n: done.length });
+    t.results.push({ at: new Date().toISOString(), phase: 'umsetzen', kind: error ? 'fehler' : 'umgesetzt', auto: true, summary, details: lines.map((l) => `- ${l}`).join('\n'), api: lines, evidence: res.evidence });
+    this.store.move(t, to, ACTOR.caretaker, summary);
+    t.notify_nonce = crypto.randomBytes(8).toString('hex');
+    this.store.save();
+    await ha.notify(tr('notify.ticket_title', { id: t.id, title: t.title }), [summary, ...lines].join('\n'), {
+      service: this.opts.notify_service, id: `hausmeister_${t.id}`, url: this.opts.panel_url,
+      actions: [{ action: `HAUSMEISTER_STOPP_${t.id}_${t.notify_nonce}`, title: tr('notify.btn.stop') }],
+    });
+    return true;
   }
 
   async watch(before) {

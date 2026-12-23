@@ -44,7 +44,7 @@ const ICON = {
   aufraeumen: 'M19 4h-3.5l-1-1h-5l-1 1H5v2h14M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6z',
   wartung: 'M22.7 19 13.6 9.9c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4',
 };
-const SOURCE = { todo: ['todo', 'source.todo'], board: ['board', 'source.board'], event: ['event', 'source.event'], rundgang: ['rundgang', 'source.rundgang'] };
+const SOURCE = { optimierung: ['rundgang', 'source.optimize'], todo: ['todo', 'source.todo'], board: ['board', 'source.board'], event: ['event', 'source.event'], rundgang: ['rundgang', 'source.rundgang'] };
 const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
 
 function fmt(iso) {
@@ -148,6 +148,11 @@ function renderTop() {
   $('#topactions').innerHTML = s.busy
     ? `<button id="cancel" class="danger" title="${esc(t('top.cancel_title', { id: cur }))}">${esc(t('top.cancel'))}</button>`
     : `<button id="runnow" class="primary" ${queued ? '' : 'disabled'} title="${esc(queued ? t('top.run_title', { n: queued }) : t('top.run_empty'))}">${svg('bolt').replace('<svg', '<svg style="width:16px;height:16px;fill:currentColor;vertical-align:-3px"')} <span class="runlabel">${esc(t('top.run'))}${queued ? ` (${queued})` : ''}</span></button>`;
+  const so = s.self_optimize || {};
+  if (so.enabled) {
+    $('#topactions').insertAdjacentHTML('afterbegin', `<button id="selfopt" class="${so.paused ? 'soft' : 'danger'}">${esc(t(so.paused ? 'top.selfopt_resume' : 'top.selfopt_stop'))}</button>`);
+    $('#selfopt').onclick = (e) => act(e.currentTarget, async () => { await api('api/self-optimize', { stop: !so.paused }); await load(); }, t(so.paused ? 'toast.selfopt_resumed' : 'toast.selfopt_stopped'));
+  }
   if ($('#runnow')) $('#runnow').onclick = (e) => act(e.currentTarget, async () => { await api('api/run', {}); await load(); }, t('toast.run_started'));
   if ($('#cancel')) $('#cancel').onclick = (e) => { if (confirm(t('confirm.cancel', { id: cur }))) act(e.currentTarget, async () => { await api('api/cancel', {}); await load(); }, t('toast.cancelled')); };
 }

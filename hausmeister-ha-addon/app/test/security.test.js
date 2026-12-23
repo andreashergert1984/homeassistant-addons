@@ -124,7 +124,7 @@ test('Pfade für den Proxy: keine Traversal, nichts kodiert', () => {
   assert.ok(policy.restAllowed('read', 'POST', '/template'));
   assert.ok(!policy.restAllowed('read', 'POST', '/services/light/turn_on'));
   assert.ok(!policy.restAllowed('read', 'DELETE', '/states/a.b'));
-  assert.ok(policy.restAllowed('write', 'POST', '/services/light/turn_on'));
+  assert.ok(!policy.restAllowed('write', 'POST', '/services/light/turn_on'), 'ohne Freigabe zu');
   for (const s of ['/services/hassio/addon_stop', '/services/HASSIO/backup_full', '/services/shell_command/x', '/services/homeassistant/stop', '/events/hausmeister_neues_ticket', '/events/mobile_app_notification_action', '/hassio/addons']) {
     assert.ok(!policy.restAllowed('write', 'POST', s), s);
   }
@@ -135,7 +135,7 @@ test('Pfade für den Proxy: keine Traversal, nichts kodiert', () => {
     ['fire_event', { event_type: 'hausmeister_neues_ticket' }], ['application_credentials/list', {}]]) {
     assert.ok(policy.wsWriteDenied(t, p), t);
   }
-  assert.ok(!policy.wsWriteDenied('call_service', { domain: 'light', service: 'turn_on' }));
+  assert.ok(!policy.wsWriteDenied('call_service', { domain: 'script', service: 'turn_on' }));
   assert.ok(!policy.wsWriteDenied('config/entity_registry/update', {}));
 });
 
@@ -172,7 +172,8 @@ test('Proxy: Lese- und Schreibmodus, Token je Phase, ha-read über den Proxy', a
       assert.strictEqual((await rawRequest(url, 'GET', p, write)).status, 403, p);
     }
     assert.strictEqual((await rawRequest(url, 'POST', '/core/api/services/light/turn_on', read, '{}')).status, 403);
-    assert.strictEqual((await rawRequest(url, 'POST', '/core/api/services/light/turn_on', write, '{}')).status, 200);
+    assert.strictEqual((await rawRequest(url, 'POST', '/core/api/services/light/turn_on', write, '{}')).status, 403);
+    assert.strictEqual((await rawRequest(url, 'POST', '/core/api/services/automation/reload', write, '{}')).status, 200);
     assert.strictEqual((await rawRequest(url, 'POST', '/core/api/services/hassio/addon_stop', write, '{}')).status, 403);
     assert.strictEqual((await rawRequest(url, 'POST', '/ws', read, JSON.stringify({ type: 'config/auth/list' }))).status, 403);
     assert.strictEqual((await rawRequest(url, 'POST', '/ws', read, JSON.stringify({ type: 'get_states' }))).status, 200);
@@ -279,9 +280,9 @@ test('Benachrichtigungen mit Nonce, Admins, Grenze je Stunde, flüchtige Dateien
   assert.ok(L.isVolatile('zigbee2mqtt/coordinator.json', ['zigbee2mqtt/coordinator.json']));
 });
 
-test('Add-on-Konfiguration 0.12.0: Optionen, Übersetzungen, Backup-Ausschlüsse, cfg-git im Image', () => {
+test('Add-on-Konfiguration 0.13.0: Optionen, Übersetzungen, Backup-Ausschlüsse, cfg-git im Image', () => {
   const cfg = fs.readFileSync(path.join(ROOT, 'config.yaml'), 'utf8');
-  assert.match(cfg, /^version: "0\.12\.0"$/m);
+  assert.match(cfg, /^version: "0\.13\.0"$/m);
   assert.match(cfg, /^ {2}reminder_days: 3$/m);
   assert.match(cfg, /^ {2}reminder_days: int\(0,30\)$/m);
   assert.match(cfg, /^ {2}blocked_services: \[\]$/m);
@@ -291,7 +292,7 @@ test('Add-on-Konfiguration 0.12.0: Optionen, Übersetzungen, Backup-Ausschlüsse
   assert.match(cfg, /^hassio_role: manager$/m);
   for (const lang of ['de', 'en']) {
     const tr = fs.readFileSync(path.join(ROOT, 'translations', `${lang}.yaml`), 'utf8');
-    for (const o of ['allow_immediate_from_outside', 'reminder_days', 'blocked_services', 'review_model']) assert.match(tr, new RegExp(`^ {2}${o}:\n {4}name: .+\n {4}description: .+`, 'm'), `${lang} ${o}`);
+    for (const o of ['allow_immediate_from_outside', 'reminder_days', 'blocked_services', 'review_model', 'actuators_allowed', 'self_optimize']) assert.match(tr, new RegExp(`^ {2}${o}:\n {4}name: .+\n {4}description: .+`, 'm'), `${lang} ${o}`);
   }
   const docker = fs.readFileSync(path.join(ROOT, 'Dockerfile'), 'utf8');
   assert.match(docker, /node \/app\/bin\/cfg-git\.js/);
@@ -318,14 +319,69 @@ test('Sperrliste: zusätzliche Dienste aus der Option', () => {
   assert.ok(list.includes('cover.open_cover') && list.includes('button.*'));
   assert.ok(!list.includes('kaputt') && !list.includes('x.y; rm'), 'ungültige Einträge fallen weg');
   assert.strictEqual(P.restAllowed('write', 'POST', '/services/cover/open_cover'), false);
-  assert.strictEqual(P.restAllowed('write', 'POST', '/services/cover/close_cover'), true);
+  P.setActuators(['cover.*', 'button.*']);
+  assert.strictEqual(P.restAllowed('write', 'POST', '/services/cover/close_cover', '{"entity_id":"cover.a"}'), true);
+  assert.strictEqual(P.restAllowed('write', 'POST', '/services/button/press', '{"entity_id":"button.a"}'), false, 'Sperrliste geht vor');
   assert.strictEqual(P.wsWriteDenied('call_service', { domain: 'button', service: 'press' }), true);
   assert.deepStrictEqual(P.blockSelfTest(), []);
   P.setBlocked([]);
-  assert.strictEqual(P.restAllowed('write', 'POST', '/services/cover/open_cover'), true, 'zurückgesetzt');
+  P.setActuators(['cover.*']);
+  assert.strictEqual(P.restAllowed('write', 'POST', '/services/cover/open_cover', '{"entity_id":"cover.a"}'), true, 'zurückgesetzt');
+  P.setActuators([]);
 });
 
 test('Store lesbar im Entwurf, Installieren nur in der Umsetzung', () => {
   for (const c of ['marketplace/info', 'marketplace/repositories/list', 'marketplace/repository/info']) assert.ok(policy.readWsAllowed(c), c);
   for (const c of ['marketplace/repository/install', 'marketplace/repository/uninstall']) assert.ok(!policy.readWsAllowed(c), c);
+});
+
+test('Freigegebene Aktoren: Muster, Bereiche, Ziele, Vorrang der Sperrliste', () => {
+  const P = policy;
+  P.setBlocked([]);
+  const rest = (svc, data) => P.restAllowed('write', 'POST', `/services/${svc}`, JSON.stringify(data));
+  const ws = (svc, extra) => { const [domain, service] = svc.split('.'); return !P.wsWriteDenied('call_service', { domain, service, ...extra }); };
+  try {
+    assert.deepStrictEqual(P.setActuators(['number.hp_z1_* ', 'number.hp_z1_heat 28..38', 'switch.valve_*', 'climate.*', 'climate.bad 18..22', 'input_number.x 1..5',
+      '*', 'lock.*', 'switch.a 1..2', 'number.a 5..1', 'kaputt']), ['*', 'lock.*', 'switch.a 1..2', 'number.a 5..1', 'kaputt']);
+    assert.ok(rest('switch/turn_on', { entity_id: 'switch.valve_1' }));
+    assert.ok(ws('switch.turn_on', { target: { entity_id: ['switch.valve_1', 'switch.valve_2'] } }));
+    for (const id of ['switch.other', ['switch.valve_1', 'switch.other'], 'switch.valve_1,switch.other', 'all', 'light.a', []]) {
+      assert.ok(!rest('switch/turn_on', { entity_id: id }), String(id));
+    }
+    assert.ok(!ws('switch.turn_on', { service_data: { entity_id: 'switch.valve_1' }, target: { entity_id: 'switch.other' } }));
+    for (const k of ['area_id', 'device_id', 'label_id']) {
+      assert.ok(!rest('switch/turn_on', { [k]: 'x' }), k);
+      assert.ok(!ws('switch.turn_on', { target: { entity_id: 'switch.valve_1', [k]: 'x' } }), k);
+    }
+    assert.ok(!rest('switch/turn_on', {}));
+    assert.ok(rest('switch/reload', {}), 'neu laden bleibt möglich');
+    assert.ok(rest('homeassistant/turn_off', { entity_id: ['switch.valve_1', 'input_boolean.a'] }));
+    for (const id of ['switch.other', 'group.a']) assert.ok(!rest('homeassistant/turn_off', { entity_id: id }), id);
+    assert.ok(!rest('scene/apply', { entities: { 'switch.other': 'on' } }));
+
+    const set = (value) => rest('number/set_value', { entity_id: 'number.hp_z1_heat', value });
+    for (const v of [28, 38, '30']) assert.ok(set(v), String(v));
+    for (const v of [27.9, 39, '', 'x', null, undefined]) assert.ok(!set(v), String(v));
+    assert.ok(rest('number/set_value', { entity_id: 'number.hp_z1_other', value: 99 }));
+    assert.ok(!rest('number/set_value', { entity_id: ['number.hp_z1_other', 'number.hp_z1_heat'], value: 99 }));
+    assert.ok(rest('climate/set_temperature', { entity_id: 'climate.bad', temperature: 20 }));
+    assert.ok(!ws('climate.set_temperature', { service_data: { temperature: 25 }, target: { entity_id: 'climate.bad' } }));
+    assert.ok(!rest('climate/set_temperature', { entity_id: 'climate.bad', target_temp_low: 19, target_temp_high: 24 }));
+    assert.ok(rest('input_number/set_value', { entity_id: 'input_number.x', value: 3 }));
+    assert.ok(!rest('input_number/set_value', { entity_id: 'input_number.x', value: 9 }));
+    assert.ok(!rest('input_number/increment', { entity_id: 'input_number.x' }));
+    assert.ok(rest('input_number/set_value', { entity_id: 'input_number.free', value: 9 }));
+    assert.ok(!P.restAllowed('write', 'POST', '/services/switch/turn_on', 'kein json'));
+    assert.ok(!P.restAllowed('write', 'POST', '/services/l%6fck/unlock', '{}'));
+    assert.ok(!P.restAllowed('read', 'POST', '/services/switch/turn_on', '{"entity_id":"switch.valve_1"}'), 'Entwurf nur lesend');
+
+    P.setBlocked(['switch.*']);
+    assert.ok(!rest('switch/turn_on', { entity_id: 'switch.valve_1' }), 'Sperrliste geht vor');
+    assert.ok(!rest('lock/unlock', { entity_id: 'lock.a' }));
+    assert.ok(!rest('homeassistant/turn_off', { entity_id: 'switch.valve_1' }), 'nicht über homeassistant.*');
+    assert.ok(!ws('homeassistant.toggle', { target: { entity_id: 'switch.valve_1' } }));
+    assert.deepStrictEqual(P.blockSelfTest(), []);
+    P.setBlocked([]);
+
+  } finally { P.setActuators([]); P.setBlocked([]); }
 });

@@ -33,6 +33,7 @@ const fake = http.createServer((req, res) => {
     if (req.url === '/api/config') return json({ language: haLanguage, time_zone: 'Europe/Berlin' });
     if (fs.existsSync(path.join(tmp, 'broken'))) statesNow = { 'light.flur': 'on' };
     if (req.url === '/api/states' && req.method === 'GET') return json(Object.entries(statesNow).map(([entity_id, state]) => ({ entity_id, state, attributes: {} })));
+    if (req.url === '/api/states/number.flow') return json({ entity_id: 'number.flow', state: '35.0', attributes: {} });
     if (req.url.startsWith('/api/states/')) return json({});
     if (req.url === '/api/config/core/check_config') return json({ result: 'valid', errors: null });
     if (req.url.startsWith('/api/services/')) return json([]);
@@ -60,7 +61,7 @@ const probe = { sup: process.env.SUPERVISOR_TOKEN || null, hassio: process.env.H
 if (process.env.HM_PROXY_URL) {
   const h = { Authorization: 'Bearer ' + process.env.HM_PROXY_TOKEN, 'Content-Type': 'application/json' };
   probe.get = (await fetch(process.env.HM_PROXY_URL + '/core/api/states', { headers: h })).status;
-  probe.post = (await fetch(process.env.HM_PROXY_URL + '/core/api/services/light/turn_on', { method: 'POST', headers: h, body: '{}' })).status;
+  probe.post = (await fetch(process.env.HM_PROXY_URL + '/core/api/services/automation/reload', { method: 'POST', headers: h, body: '{}' })).status;
   probe.sup = probe.sup || null;
   probe.supervisor = (await fetch(process.env.HM_PROXY_URL + '/sup/addons', { headers: h })).status;
 }
@@ -763,4 +764,30 @@ test('0.12.0: ohne Prüfmodell keine Prüfung; Umsetzung wird nie wiederholt', a
   assert.strictEqual(require('../lib/logic').reviewRedo('umsetzen', 'fehler', 'nachbessern'), false);
   assert.strictEqual(require('../lib/logic').reviewStage({ kind: 'ticket' }, 'umsetzen', 'umgesetzt', 'pruefen'), 'waechter');
   assert.strictEqual(require('../lib/logic').reviewStage({ kind: 'ticket' }, 'umsetzen', 'umgesetzt', 'umgesetzt'), null, 'glatte Umsetzung ohne Prüfung');
+});
+
+test('Selbstoptimierung im Lauf: Entwurf wird ohne Freigabe umgesetzt, Stopp-Knopf', async () => {
+  const policy = require('../lib/policy');
+  const extra = path.join(tmp, 'fake-extra.json');
+  const admin = { user_id: 'admin1' };
+  policy.setActuators(['number.flow 28..38']);
+  mod.opts.self_optimize = true;
+  fs.writeFileSync(extra, JSON.stringify({ belege: ['ha-read state number.flow: 35.0'], auto_aktoren: { nur_freigegebene_aktoren: true, aenderungen: [{ entity_id: 'number.flow', alt: '35', neu: '34' }] } }));
+  try {
+    const t = mod.store.create({ title: 'Heizkurve senken', by: 'x', state: 'entwerfen' });
+    bodies.length = 0;
+    await mod.runner.cycle('von Hand', 'x', [t.id]);
+    assert.deepStrictEqual(bodies.filter((b) => b.url === '/api/services/number/set_value').map((b) => JSON.parse(b.body)), [{ entity_id: 'number.flow', value: 34 }]);
+    assert.strictEqual(t.state, 'erledigt');
+    const stop = (nonce) => mod.onEvent({ event_type: 'mobile_app_notification_action', data: { action: `HAUSMEISTER_STOPP_${t.id}_${nonce}` }, context: admin });
+    await stop('0'.repeat(16));
+    assert.strictEqual(mod.runner.selfOptimizing(), true, 'falsche Nonce');
+    await stop(t.notify_nonce);
+    assert.strictEqual(mod.runner.selfOptimizing(), false);
+  } finally {
+    fs.rmSync(extra, { force: true });
+    mod.opts.self_optimize = false;
+    delete mod.store.data.self_optimize_paused;
+    policy.setActuators([]);
+  }
 });

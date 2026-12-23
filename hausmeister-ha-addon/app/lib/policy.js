@@ -44,6 +44,81 @@ const blockedList = () => blocked.slice();
 function isBlocked(d, s) {
   return blocked.some((b) => { const [bd, bs] = b.split('.'); return bd === d && (bs === '*' || bs === s); });
 }
+// ---- actuators: closed during an implementation unless the option actuators_allowed frees them --
+const ACTUATOR_DOMAINS = ['light', 'switch', 'climate', 'cover', 'fan', 'valve', 'water_heater', 'number', 'select', 'humidifier',
+  'vacuum', 'lawn_mower', 'siren', 'media_player', 'button'];
+const RANGE_DOMAINS = ['number', 'input_number', 'climate', 'water_heater'];
+const GENERIC_SERVICES = ['turn_on', 'turn_off', 'toggle']; // of the domain homeassistant: any entity
+const GENERIC_SAFE = ['input_boolean', 'automation']; // switchable through homeassistant.* without release
+const TEMPERATURE_KEYS = ['temperature', 'target_temp_low', 'target_temp_high'];
+const ENTRY_RE = /^([a-z_]+)\.([a-z0-9_*]+)(?:\s+(-?\d+(?:\.\d+)?)\s*\.\.\s*(-?\d+(?:\.\d+)?))?$/;
+let actuators = [];
+// Returns the entries that were ignored.
+function setActuators(list) {
+  actuators = [];
+  const invalid = [];
+  for (const raw of Array.isArray(list) ? list : []) {
+    const m = ENTRY_RE.exec(String(raw || '').trim().toLowerCase());
+    const domainOk = m && (ACTUATOR_DOMAINS.includes(m[1]) || m[1] === 'input_number');
+    const ranged = m && m[3] !== undefined;
+    if (!domainOk || (ranged && (!RANGE_DOMAINS.includes(m[1]) || Number(m[3]) > Number(m[4])))) { invalid.push(String(raw)); continue; }
+    const pattern = `${m[1]}.${m[2]}`;
+    actuators.push({
+      pattern,
+      re: new RegExp(`^${pattern.replace('.', '\\.').replace(/\*/g, '[a-z0-9_]*')}$`),
+      min: ranged ? Number(m[3]) : null,
+      max: ranged ? Number(m[4]) : null,
+    });
+  }
+  return invalid;
+}
+const actuatorList = () => actuators.map((a) => (a.min === null ? a.pattern : `${a.pattern} ${a.min}..${a.max}`));
+
+// A service call against the released actuators. data: service data (REST body), target: WebSocket target.
+function actuatorDenied(domain, service, data, target) {
+  const d = String(domain || '').toLowerCase();
+  const s = String(service || '').toLowerCase();
+  if (d === 'scene' && (s === 'apply' || s === 'create')) return true; // sets any entity to any state
+  const generic = d === 'homeassistant' && GENERIC_SERVICES.includes(s);
+  const helper = d === 'input_number' && ['set_value', 'increment', 'decrement'].includes(s);
+  if (s === 'reload' || !(generic || helper || ACTUATOR_DOMAINS.includes(d))) return false;
+  const sources = [data, target].filter((x) => x !== undefined && x !== null);
+  if (sources.some((x) => typeof x !== 'object' || Array.isArray(x))) return true;
+  const ids = [];
+  for (const src of sources) {
+    if (['area_id', 'device_id', 'label_id', 'floor_id'].some((k) => k in src)) return true;
+    if (!('entity_id' in src)) continue;
+    for (const v of [].concat(src.entity_id)) {
+      if (typeof v !== 'string') return true;
+      ids.push(...v.split(',').map((x) => x.trim().toLowerCase()));
+    }
+  }
+  if (!ids.length) return true;
+  return ids.some((id) => {
+    if (!/^[a-z0-9_]+\.[a-z0-9_]+$/.test(id)) return true; // "all", "none", registry ids
+    const own = id.split('.')[0];
+    // homeassistant.turn_* must not get around a block of the entity's own domain.
+    if (generic && blocked.some((b) => b.startsWith(`${own}.`))) return true;
+    if (generic && GENERIC_SAFE.includes(own)) return false;
+    if (!generic && own !== d) return true;
+    const hits = actuators.filter((a) => a.re.test(id));
+    // input_number is a helper: free as before, only a released range limits it.
+    if (!hits.length) return !helper;
+    const ranged = hits.filter((a) => a.min !== null);
+    if (!ranged.length) return false;
+    let values = [];
+    if (s === 'set_value') values = [sources[0].value];
+    else if (s === 'set_temperature') values = TEMPERATURE_KEYS.filter((k) => k in sources[0]).map((k) => sources[0][k]);
+    else return helper; // increment/decrement would leave the range unchecked
+    return values.some((v) => {
+      const n = typeof v === 'number' || (typeof v === 'string' && v.trim()) ? Number(v) : NaN;
+      return !Number.isFinite(n) || ranged.some((a) => n < a.min || n > a.max);
+    });
+  });
+}
+
+const released = (id) => actuators.some((a) => a.re.test(id));
+
 function serviceDenied(domain, service) {
   const d = String(domain || '').toLowerCase();
   const s = String(service || '').toLowerCase();
@@ -61,6 +136,12 @@ function blockSelfTest() {
     const wsUpper = !wsWriteDenied('call_service', { domain: d.toUpperCase(), service: s.toUpperCase() });
     if (rest || ws || wsUpper) bad.push(b);
   }
+  // Actuator calls without a concrete entity must never pass.
+  for (const d of [...ACTUATOR_DOMAINS, 'homeassistant']) {
+    for (const data of [{}, { entity_id: 'all' }, { area_id: 'x' }]) {
+      if (restAllowed('write', 'POST', `/services/${d}/turn_on`, JSON.stringify(data)) || !wsWriteDenied('call_service', { domain: d, service: 'turn_on', service_data: data })) { bad.push(`actuators:${d}`); break; }
+    }
+  }
   if (restAllowed('write', 'POST', '/conversation/process') || !wsWriteDenied('conversation/process', {})) bad.push('conversation');
   return bad;
 }
@@ -70,7 +151,9 @@ function wsWriteDenied(type, payload = {}) {
   if (t === 'execute_script') return true;
   // Assist could open a lock by voice command and bypass the block list.
   if (/^(conversation\/|assist_pipeline\/run|intent\/)/.test(t)) return true;
-  if (t === 'call_service') return serviceDenied(payload.domain, payload.service);
+  if (t === 'call_service') {
+    return serviceDenied(payload.domain, payload.service) || actuatorDenied(payload.domain, payload.service, payload.service_data, payload.target);
+  }
   if (t === 'fire_event') return OUR_EVENTS.includes(String(payload.event_type || ''));
   return false;
 }
@@ -88,15 +171,22 @@ function corePath(rawUrl) {
 }
 
 // Decision of the proxy for a REST call. mode: 'read' or 'write'.
-function restAllowed(mode, method, sub) {
+function restAllowed(mode, method, sub, bodyText) {
   const m = String(method || '').toUpperCase();
   const s = String(sub || '').toLowerCase();
   if (mode === 'read') return m === 'GET' || (m === 'POST' && (s === '/template' || s === '/config/core/check_config'));
   if (mode !== 'write') return false;
+  // Home Assistant decodes the path: an encoded name would slip past the rules below.
+  if (m !== 'GET' && s.includes('%')) return false;
   if (/^\/hassio/.test(s)) return false;
   if (/^\/(conversation|intent)\//.test(s)) return false;
   const svc = /^\/services\/([^/]+)\/([^/]+)$/.exec(s);
-  if (svc && serviceDenied(svc[1], svc[2])) return false;
+  if (svc) {
+    if (serviceDenied(svc[1], svc[2])) return false;
+    let data;
+    try { data = bodyText ? JSON.parse(bodyText) : {}; } catch { return false; }
+    if (actuatorDenied(svc[1], svc[2], data, data && data.target)) return false;
+  }
   const ev = /^\/events\/([^/]+)$/.exec(s);
   if (ev && OUR_EVENTS.includes(ev[1])) return false;
   return true;
@@ -192,6 +282,6 @@ function rateTake(times, now, max = 10, windowMs = 3600000) {
 }
 
 module.exports = {
-  INGRESS_IP, ingressAllowed, READ_WS, readWsAllowed, OUR_EVENTS, BLOCKED_DEFAULT, setBlocked, blockedList, blockSelfTest, serviceDenied, wsWriteDenied, corePath, restAllowed,
+  INGRESS_IP, ingressAllowed, READ_WS, readWsAllowed, OUR_EVENTS, BLOCKED_DEFAULT, ACTUATOR_DOMAINS, setActuators, actuatorList, actuatorDenied, released, setBlocked, blockedList, blockSelfTest, serviceDenied, wsWriteDenied, corePath, restAllowed,
   CFG_GIT_SUBS, CFG_GIT_EXCLUDES, cfgGitArgs, cfgGitEnv, SECRET_PATHS, isActiveAdmin, rateTake,
 };

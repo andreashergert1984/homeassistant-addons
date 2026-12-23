@@ -76,6 +76,20 @@ What the add-on does to protect your installation:
   by the proxy, also in an implementation and in the terminal. The option `blocked_services` adds more.
   Before every run the add-on checks that the block holds; if not, the run does not start. Claude can
   still write an automation or a script that does such a thing; that shows in the draft.
+- **Released actuators:** service calls of light, switch, climate, cover, fan, valve, water_heater, number,
+  select, humidifier, vacuum, lawn_mower, siren, media_player, button and `homeassistant.turn_on/off/toggle`
+  pass the proxy only for entities in `actuators_allowed` (empty by default), also in the terminal. Format:
+  `domain.pattern` with `*`, for number, input_number, climate and water_heater optionally `min..max`, e.g.
+  `number.heat_pump_flow_temp 28..38`. All matching ranges apply. Calls by area, device, label or `all`
+  are refused; locks, alarm panels and `blocked_services` always win. Not covered: scripts, automations,
+  `scene.turn_on`, MQTT and services of integrations can still move actuators; only the rules forbid that.
+- **Self-optimization** (`self_optimize`, off by default): a draft that lists only changes of released
+  actuators (numbers, target temperatures, selections, on/off of switch, light, fan, humidifier; at most
+  ten) is applied by the server without approval, after checking releases, ranges, the old value and that
+  evidence is given. Files, automations and integrations always need approval, as do drafts the reviewer
+  objects to. One step per entity and run, at most one own optimization ticket per day (at the first run
+  time). The notification names old value, new value and way back. Stop: button on the board or in the
+  notification (takes effect before the next call), or switch the option off.
 - **No Supervisor token for Claude:** neither Claude nor the terminal gets it. Each Claude call gets a
   token of its own for the proxy: read only in drafts and inspections; in an implementation it may also
   write, but never reaches the Supervisor API, the services `hassio.*`, `shell_command.*` and
@@ -123,7 +137,7 @@ What remains:
 
 - **Rules for Claude** (`app/prompt/regeln.en.md`, German `regeln.de.md`): never rewrite whole files,
   do not edit `.storage` directly (dashboards, automations, helpers and registries only through the
-  API), do not switch devices, do not touch add-ons, updates, users or secrets, check the configuration
+  API), switch only released actuators, do not touch add-ons, updates, users or secrets, check the configuration
   before any reload or restart. These are instructions to the model; only the points listed above under
   security are enforced technically.
 - **Watches after an implementation** compare the system with the state before: configuration check,
@@ -264,6 +278,8 @@ language. The sensors are recreated by the add-on after a restart of Home Assist
 | `allow_immediate_from_outside` | false | `sofort:`/`now:`/`!` in the todo list and `modus: sofort` in the event implement right away. Off: a draft first. The board and notification buttons are not affected. |
 | `reminder_days` | 3 | Daily reminder of tickets that wait for you this many days or longer, 0 turns it off. |
 | `blocked_services` | [] | More services Claude may never call, as `domain.service` or `domain.*`. Locks, alarm panels and Assist are always blocked. |
+| `actuators_allowed` | [] | Actuators Claude may switch or adjust in an implementation, see Released actuators. |
+| `self_optimize` | false | Apply drafts that only adjust released actuators without approval, see Self-optimization. |
 | `review_model` | opus | Second opinion: a stronger model reviews drafts, questions, errors and implementations with a watch alarm before you see them; a draft with objections is revised once. Empty turns it off. |
 
 ## Deutsch
@@ -343,6 +359,22 @@ Was das Add-on zum Schutz deiner Installation tut:
   Proxy ab, auch in der Umsetzung und im Terminal. Die Option `blocked_services` sperrt weitere. Vor
   jedem Lauf prüft das Add-on, ob die Sperre greift; sonst startet der Lauf nicht. Eine Automation oder
   ein Skript, das so etwas tut, kann Claude trotzdem schreiben; das steht dann im Entwurf.
+- **Freigegebene Aktoren:** Dienstaufrufe von light, switch, climate, cover, fan, valve, water_heater,
+  number, select, humidifier, vacuum, lawn_mower, siren, media_player, button und
+  `homeassistant.turn_on/off/toggle` lässt der Proxy nur für Entitäten aus `actuators_allowed` durch
+  (Vorgabe leer), auch im Terminal. Format: `domain.muster` mit `*`, für number, input_number, climate und
+  water_heater optional `min..max`, z. B. `number.vorlauf_temp 28..38`. Alle passenden Bereiche gelten.
+  Aufrufe über Bereich, Gerät, Label oder `all` werden abgelehnt; Schlösser, Alarmanlagen und
+  `blocked_services` haben immer Vorrang. Nicht abgedeckt: Skripte, Automationen, `scene.turn_on`, MQTT und
+  Dienste von Integrationen können weiterhin Aktoren bewegen; das verbieten nur die Regeln.
+- **Selbstoptimierung** (`self_optimize`, Vorgabe aus): Einen Entwurf, der nur Änderungen an
+  freigegebenen Aktoren enthält (Zahlen, Solltemperaturen, Auswahlen, on/off von switch, light, fan,
+  humidifier; höchstens zehn), setzt der Server ohne Freigabe um, nachdem er Freigaben, Bereiche, den
+  alten Wert und die angegebenen Belege geprüft hat. Dateien, Automationen und Integrationen brauchen
+  immer eine Freigabe, ebenso Entwürfe mit Einwänden des Prüfmodells. Ein Schritt je Entität und Lauf,
+  höchstens ein eigenes Optimierungsticket pro Tag (zur ersten Laufzeit). Die Meldung nennt alten Wert,
+  neuen Wert und Rückweg. Stoppen: Knopf im Board oder in der Meldung (wirkt vor dem nächsten Aufruf),
+  oder die Option ausschalten.
 - **Kein Supervisor-Token für Claude:** Weder Claude noch das Terminal bekommen es. Jeder Claude-Aufruf
   bekommt ein eigenes Token für den Proxy: im Entwurf und Rundgang nur lesend; in der Umsetzung auch
   schreibend, aber nie an die Supervisor-API, die Dienste `hassio.*`, `shell_command.*` und
@@ -393,7 +425,7 @@ Was bleibt:
 
 - **Regeln für Claude** (`app/prompt/regeln.de.md`, englisch `regeln.en.md`): keine ganzen Dateien neu
   schreiben, `.storage` nicht direkt ändern (Dashboards, Automationen, Helfer und Registries nur über die
-  API), keine Geräte schalten, keine Add-ons, Updates, Benutzer oder Geheimnisse anfassen, vor jedem
+  API), nur freigegebene Aktoren schalten, keine Add-ons, Updates, Benutzer oder Geheimnisse anfassen, vor jedem
   Neuladen oder Neustart die Konfiguration prüfen. Das sind Anweisungen an das Modell; technisch
   erzwungen ist nur, was oben unter Sicherheit steht.
 - **Wächter nach einer Umsetzung** vergleichen das System mit dem Stand vorher: Konfigurationsprüfung,
@@ -539,4 +571,6 @@ Nach einem Neustart von Home Assistant legt das Add-on die Sensoren innerhalb vo
 | `allow_immediate_from_outside` | false | `sofort:`/`now:`/`!` in der To-do-Liste und `modus: sofort` im Ereignis setzen sofort um. Aus: zuerst ein Entwurf. Board und Knöpfe in Meldungen sind nicht betroffen. |
 | `reminder_days` | 3 | Tägliche Erinnerung an Tickets, die so viele Tage oder länger auf dich warten, 0 = aus. |
 | `blocked_services` | [] | Weitere Dienste, die Claude nie aufrufen darf, als `domain.dienst` oder `domain.*`. Schlösser, Alarmanlagen und Assist sind immer gesperrt. |
+| `actuators_allowed` | [] | Aktoren, die Claude in einer Umsetzung schalten oder verstellen darf, siehe Freigegebene Aktoren. |
+| `self_optimize` | false | Entwürfe, die nur freigegebene Aktoren verstellen, ohne Freigabe umsetzen, siehe Selbstoptimierung. |
 | `review_model` | opus | Zweite Meinung: Ein stärkeres Modell prüft Entwürfe, Rückfragen, Fehler und Umsetzungen mit Wächter-Alarm, bevor du sie siehst; ein Entwurf mit Einwänden wird einmal überarbeitet. Leer schaltet es aus. |

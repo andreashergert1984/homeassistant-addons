@@ -146,6 +146,8 @@ selbst machst, „Erledigt“, „Als Ticket merken“ oder „Nicht nötig“. 
 | `allow_immediate_from_outside` | aus | `sofort:`/`now:`/`!` in der To-do-Liste und `modus: sofort` im Ereignis setzen sofort um; aus = erst ein Entwurf; Board und Knöpfe in Meldungen sind nicht betroffen |
 | `reminder_days` | 3 | tägliche Erinnerung an Tickets, die so viele Tage oder länger auf dich warten, 0 = aus |
 | `blocked_services` | keine | weitere Dienste, die Claude nie aufrufen darf (`domain.dienst` oder `domain.*`); Schlösser, Alarmanlagen und Assist sind immer gesperrt |
+| `actuators_allowed` | keine | Aktoren, die Claude in einer Umsetzung schalten oder verstellen darf, z. B. `climate.*` oder `number.vorlauf_temp 28..38` |
+| `self_optimize` | aus | Entwürfe, die nur freigegebene Aktoren verstellen, ohne Freigabe umsetzen, ein Optimierungsticket pro Tag |
 | `review_model` | opus | zweite Meinung durch ein stärkeres Modell, bevor du ein Ergebnis siehst, leer = aus |
 
 ## Sicherheit, ehrlich gesagt

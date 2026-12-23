@@ -44,6 +44,12 @@ configuration:
   blocked_services:
     name: Additionally blocked services
     description: "Services Claude may never call, not even in an implementation, as domain.service or domain.* (e.g. cover.open_cover or button.*). Opening locks (lock.unlock, lock.open), all services of alarm_control_panel and Assist are always blocked. Before every run the add-on checks that the block holds, otherwise the run does not start."
+  actuators_allowed:
+    name: Released actuators
+    description: "Actuators Claude may switch or adjust in an implementation, as entity patterns with * (e.g. switch.heating_valve_* or climate.*), for number, input_number, climate and water_heater optionally with a value range (e.g. number.heat_pump_flow_temp 28..38). Empty: no actuators. Locks, alarm panels and blocked services always win."
+  self_optimize:
+    name: Self-optimization
+    description: "On: drafts that only adjust released actuators within their ranges are carried out without approval, with a notification of old value, new value and way back. At most one optimization ticket of its own per day. Files, automations and integrations still need your approval. Stop: button on the board or in the notification, or switch off here."
   review_model:
     name: Review model (second opinion)
     description: "A stronger model reviews every draft before you see it, every question and error, and with a watch alarm whether to roll back. It only gets text, no tools and no access to Home Assistant. If it objects to a draft, the Hausmeister revises it once. For example opus or sonnet; empty turns the review off."

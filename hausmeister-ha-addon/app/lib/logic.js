@@ -206,7 +206,7 @@ function parseNotifyAction(action) {
   const m = /^HAUSMEISTER_([A-Z]+)_(\d+)(?:_([0-9a-f]{16,64}))?$/.exec(String(action || ''));
   if (!m) return null;
   const key = m[1].toLowerCase();
-  return ACTIONS[key] ? { key, id: Number(m[2]), nonce: m[3] || null } : null;
+  return ACTIONS[key] || key === 'stopp' ? { key, id: Number(m[2]), nonce: m[3] || null } : null;
 }
 
 // Result of a Claude run (stream-json or json) to ticket outcome.
@@ -247,6 +247,18 @@ const RESULT_SCHEMA = {
     test: { type: 'string', description: 'How a person checks the result' },
     belege: { type: 'array', items: { type: 'string' }, description: 'Evidence: the commands you ran and the relevant part of their output. Required for rueckfrage and fehler and for every claim that something is missing, impossible or unknown.' },
     lehre: { type: 'string', description: 'Optional: one short, lasting lesson for future tickets (a wrong assumption that was corrected, a command that works here, a name that differs). Facts only, no secrets.' },
+    auto_aktoren: {
+      type: 'object',
+      description: 'Only in a draft, only when the rules ask for it: changes of released actuators',
+      properties: {
+        nur_freigegebene_aktoren: { type: 'boolean', description: 'true only if the whole draft consists of these changes' },
+        aenderungen: {
+          type: 'array',
+          items: { type: 'object', properties: { entity_id: { type: 'string' }, alt: { type: 'string' }, neu: { type: 'string' } }, required: ['entity_id', 'alt', 'neu'] },
+        },
+      },
+      required: ['nur_freigegebene_aktoren', 'aenderungen'],
+    },
     vorschlaege: {
       type: 'array',
       description: 'Only in an inspection: what you would change',

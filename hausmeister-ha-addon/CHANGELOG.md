@@ -1,3 +1,15 @@
+## 0.13.0
+
+Released actuators: the Hausmeister may optimize the house within limits you set.
+
+- New option `actuators_allowed` (default empty): entity patterns with `*`, optionally with a value range for `number`, `input_number`, `climate` and `water_heater`. Invalid entries are ignored and logged.
+- Enforced by the proxy (REST and WebSocket): service calls of actuator domains (and `homeassistant.turn_on`, `turn_off`, `toggle`) pass only if every target entity is released and every value is in range. Calls by area, device, label or `all` are refused. Locks, alarm panels and `blocked_services` always win. `scene.apply` and `scene.create` are refused.
+- With an empty list, actuator calls are now refused technically, not only by the rules.
+- Hard rule 6 names the released patterns: small steps, value before and after, way back, and drafts propose optimizations.
+- New option `self_optimize` (default off): a draft that only adjusts released actuators (numbers, target temperatures, selections, on/off) is carried out by the server without approval, after checking releases, ranges, the current value and the measurement basis. Claude gets no write access on this path. One step per entity and run; a notification names old value, new value and way back. Reviewer objections, or anything else, still need approval.
+- With `self_optimize` the Hausmeister opens at most one optimization ticket per day. Stop button on the board and in the notification; switching the option off works as well.
+- Fixed: a percent-encoded service or event name in a REST path could slip past the block list.
+
 ## 0.12.0
 
 Second opinion by a stronger model.

@@ -147,6 +147,8 @@ restores one).
 | `allow_immediate_from_outside` | off | `sofort:`/`now:`/`!` in the todo list and `modus: sofort` in the event implement right away; off = a draft first; the board and notification buttons are not affected |
 | `reminder_days` | 3 | daily reminder of tickets that wait for you this many days or longer, 0 = off |
 | `blocked_services` | none | more services Claude may never call (`domain.service` or `domain.*`); locks, alarm panels and Assist are always blocked |
+| `actuators_allowed` | none | actuators Claude may switch or adjust in an implementation, e.g. `climate.*` or `number.flow_temp 28..38` |
+| `self_optimize` | off | apply drafts that only adjust released actuators without approval, one optimization ticket per day |
 | `review_model` | opus | second opinion by a stronger model before you see a result, empty = off |
 
 ## Security, honestly
