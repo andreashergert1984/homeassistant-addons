@@ -38,3 +38,9 @@ configuration:
   allow_immediate_from_outside:
     name: Sofort-Umsetzung von außerhalb des Boards
     description: "Aus: die Präfixe sofort:, now: und ! in der To-do-Liste und modus sofort im Ereignis hausmeister_neues_ticket legen nur einen Entwurf an (mit Hinweis). An: sie werden ohne Entwurf sofort umgesetzt. Das Board und die Knöpfe in Meldungen sind nicht betroffen."
+  reminder_days:
+    name: Erinnerung (Tage)
+    description: "Wartet ein Ticket so viele Tage auf dich (Entwurf, Rückfrage, Abnahme), kommt einmal am Tag zur ersten Laufzeit eine Meldung mit allen solchen Tickets. 0 schaltet das aus."
+  blocked_services:
+    name: Zusätzlich gesperrte Dienste
+    description: "Dienste, die Claude nie aufrufen darf, auch nicht in einer Umsetzung, als domain.dienst oder domain.* (z. B. cover.open_cover oder button.*). Schlösser öffnen (lock.unlock, lock.open), alle Dienste von alarm_control_panel und Assist sind immer gesperrt. Vor jedem Lauf wird geprüft, ob die Sperre greift, sonst startet er nicht."

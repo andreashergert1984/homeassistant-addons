@@ -8,6 +8,7 @@ const path = require('path');
 const ha = require('./ha');
 const git = require('./git');
 const L = require('./logic');
+const policy = require('./policy');
 const i18n = require('./i18n');
 
 const tr = i18n.t;
@@ -231,9 +232,28 @@ class Runner {
     return reasons;
   }
 
-  loggedIn() {
+  // 'ok', 'missing' or 'expired' (see L.loginState). A credentials file alone does not mean the
+  // login works: after an auth error it counts as expired until the file is renewed.
+  loginState() {
     const home = process.env.HOME || '/data/home';
-    return fs.existsSync(path.join(home, '.claude', '.credentials.json')) || !!process.env.CLAUDE_CODE_OAUTH_TOKEN || !!process.env.ANTHROPIC_API_KEY;
+    const file = path.join(home, '.claude', '.credentials.json');
+    let mtime = 0;
+    let has = !!process.env.CLAUDE_CODE_OAUTH_TOKEN || !!process.env.ANTHROPIC_API_KEY;
+    try { mtime = fs.statSync(file).mtimeMs; has = true; } catch { /* no file */ }
+    const st = L.loginState(has, mtime, this.store.data.login_failed_at);
+    if (st === 'ok' && this.store.data.login_failed_at) { delete this.store.data.login_failed_at; this.store.save(); }
+    return st;
+  }
+
+  loggedIn() { return this.loginState() === 'ok'; }
+
+  // An auth error in a run: remember it and tell the people once.
+  async loginFailed(message) {
+    const first = !this.store.data.login_failed_at;
+    this.store.data.login_failed_at = new Date().toISOString();
+    this.store.save();
+    console.error(`[hausmeister] login of Claude expired: ${String(message || '').slice(0, 200)}`);
+    if (first) await ha.notify(tr('notify.title'), tr('notify.login_expired'), { service: this.opts.notify_service, id: 'hausmeister_login', url: this.opts.panel_url });
   }
 
   async backup(reason) {
@@ -271,15 +291,27 @@ class Runner {
         run.note = tr('run.quota_skip', { pct: Math.round(q.utilization * 100), max: this.opts.max_quota_percent, until: q.resetsAt ? new Date(q.resetsAt * 1000).toLocaleString(i18n.locale()) : tr('run.quota_reset') });
         return run;
       }
-      if (!this.loggedIn()) {
+      const login = this.loginState();
+      // After an auth error only a run from the board tries again (to check a new login);
+      // scheduled runs and tickets from outside wait.
+      if (login === 'expired' && (by === ACTOR.schedule || checkQuota)) { run.note = tr('run.login_expired'); return run; }
+      if (login === 'missing') {
         run.note = tr('run.not_logged_in');
         await ha.notify(tr('notify.title'), tr('notify.not_logged_in'), { service: this.opts.notify_service, id: 'hausmeister_login' });
+        return run;
+      }
+      const leaks = policy.blockSelfTest();
+      if (leaks.length) {
+        run.note = tr('run.block_failed', { list: leaks.join(', ') });
+        await ha.notify(tr('notify.title'), run.note, { service: this.opts.notify_service, id: 'hausmeister_sperre', url: this.opts.panel_url });
         return run;
       }
       for (const { t, phase } of queue) {
         if (t.state !== phase) continue;
         const r = await this.process(t, phase);
         run.tickets.push({ id: t.id, phase, kind: r.kind });
+        if (r.kind === 'anmeldung') await this.loginFailed(r.message);
+        else if (r.kind !== 'kontingent' && this.store.data.login_failed_at) { delete this.store.data.login_failed_at; this.store.save(); }
         if (r.kind === 'kontingent' || r.kind === 'anmeldung') { run.note = r.kind === 'kontingent' ? tr('run.quota_exhausted') : tr('run.login_expired'); break; }
       }
       return run;

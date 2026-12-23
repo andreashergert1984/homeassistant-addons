@@ -142,7 +142,7 @@ function source(x) {
 
 function renderTop() {
   const s = state;
-  $('#sub').textContent = s.logged_in ? t('top.next_run', { when: s.next_run }) : t('top.not_logged_in');
+  $('#sub').textContent = s.logged_in ? t('top.next_run', { when: s.next_run }) : t(s.login_state === 'expired' ? 'top.login_expired' : 'top.not_logged_in');
   const queued = s.tickets.filter((x) => x.state === 'entwerfen' || x.state === 'umsetzen').length;
   const cur = s.current ? s.current.id : '';
   $('#topactions').innerHTML = s.busy
@@ -154,7 +154,8 @@ function renderTop() {
 
 function renderLive() {
   const c = state.current;
-  const login = !state.logged_in ? `<div class="box ask"><strong>${esc(t('live.not_logged_in'))}</strong> ${esc(t('live.login_hint'))}</div>` : '';
+  const expired = state.login_state === 'expired';
+  const login = !state.logged_in ? `<div class="box ask"><strong>${esc(t(expired ? 'live.login_expired' : 'live.not_logged_in'))}</strong> ${esc(t(expired ? 'live.login_expired_hint' : 'live.login_hint'))}</div>` : '';
   const wd = state.watchdog && (Date.now() - new Date(state.watchdog.at).getTime()) < 3 * 86400000
     ? `<div class="box alarm"><strong>${esc(t('live.watchdog', { when: ago(state.watchdog.at) }))}</strong><ul>${state.watchdog.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul><span class="meta">${esc(t('live.watchdog_hint'))}</span></div>` : '';
   // In the open ticket the detail shows the live steps itself; no second strip with a "View" button.
@@ -382,6 +383,8 @@ async function renderBackups() {
 function renderLogin() {
   $('#loginhint').innerHTML = state.logged_in
     ? `<h2>${esc(t('login.heading'))}</h2><p>${esc(t('login.ok'))}</p>`
+    : state.login_state === 'expired'
+    ? `<h2>${esc(t('login.heading_expired'))}</h2><p>${esc(t('login.expired'))}</p><ol><li>${inline(t('login.step1'))}</li><li>${inline(t('login.step2'))}</li><li>${inline(t('login.step3'))}</li></ol>`
     : `<h2>${esc(t('login.heading_todo'))}</h2><ol><li>${inline(t('login.step1'))}</li><li>${inline(t('login.step2'))}</li><li>${inline(t('login.step3'))}</li></ol>`;
   if (!$('#term').src) $('#term').src = 'terminal/';
 }

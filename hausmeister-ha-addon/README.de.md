@@ -144,6 +144,8 @@ selbst machst, „Erledigt“, „Als Ticket merken“ oder „Nicht nötig“. 
 | `inspection_day` | off | Rundgang: `off`, `daily` oder `mon` … `sun` (die deutschen Werte `aus`, `taeglich`, `mo` … `so` gelten weiter) |
 | `language` | auto | Sprache: `auto` folgt Home Assistant (Deutsch oder Englisch, sonst Englisch), `de` oder `en` legt sie fest |
 | `allow_immediate_from_outside` | aus | `sofort:`/`now:`/`!` in der To-do-Liste und `modus: sofort` im Ereignis setzen sofort um; aus = erst ein Entwurf; Board und Knöpfe in Meldungen sind nicht betroffen |
+| `reminder_days` | 3 | tägliche Erinnerung an Tickets, die so viele Tage oder länger auf dich warten, 0 = aus |
+| `blocked_services` | keine | weitere Dienste, die Claude nie aufrufen darf (`domain.dienst` oder `domain.*`); Schlösser, Alarmanlagen und Assist sind immer gesperrt |
 
 ## Sicherheit, ehrlich gesagt
 

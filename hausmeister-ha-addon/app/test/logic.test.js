@@ -143,3 +143,26 @@ test('Dateinamen', () => {
   assert.strictEqual(L.slug('Flurlicht über Nacht dimmen!'), 'flurlicht-ueber-nacht-dimmen');
   assert.strictEqual(L.slug('???'), 'ticket');
 });
+
+test('Anmeldung: abgelaufen bis zur Erneuerung', () => {
+  const failed = '2026-12-23T13:25:00.000Z';
+  assert.strictEqual(L.loginState(false, 0, null), 'missing');
+  assert.strictEqual(L.loginState(true, Date.parse('2026-12-20T10:00:00Z'), null), 'ok');
+  assert.strictEqual(L.loginState(true, Date.parse('2026-12-20T10:00:00Z'), failed), 'expired', 'Datei vorhanden, aber vor dem Fehler');
+  assert.strictEqual(L.loginState(true, Date.parse(failed), failed), 'expired', 'gleiche Zeit zählt nicht als erneuert');
+  assert.strictEqual(L.loginState(true, Date.parse('2026-12-23T14:00:00Z'), failed), 'ok', 'neu angemeldet');
+});
+
+test('Erinnerung: Tickets, die auf einen Menschen warten', () => {
+  const day = 86400000;
+  const now = Date.parse('2026-12-23T10:00:00Z');
+  const mk = (id, state, ago) => ({ id, title: `T${id}`, state, updated: new Date(now).toISOString(), history: [{ at: new Date(now - ago).toISOString(), to: state }] });
+  const tickets = [mk(1, 'pruefen', 4 * day), mk(2, 'entwurf', 1 * day), mk(3, 'rueckfrage', 5 * day), mk(4, 'neu', 9 * day), mk(5, 'erledigt', 9 * day), mk(6, 'umgesetzt', 3 * day)];
+  const r = L.staleWaiting(tickets, 3, now);
+  assert.deepStrictEqual(r.map((x) => x.id), [3, 1, 6], 'älteste zuerst, nur wartende Zustände ab 3 Tagen');
+  assert.strictEqual(r[0].days, 5);
+  assert.deepStrictEqual(L.staleWaiting(tickets, 0, now), [], '0 schaltet aus');
+  // Zeitpunkt ist der letzte Wechsel in den aktuellen Zustand, nicht ein Kommentar danach.
+  const t = { id: 7, title: 'T7', state: 'pruefen', updated: new Date(now).toISOString(), history: [{ at: new Date(now - 10 * day).toISOString(), to: 'pruefen' }, { at: new Date(now - day).toISOString(), to: 'umsetzen' }, { at: new Date(now - 4 * day).toISOString(), to: 'pruefen' }] };
+  assert.strictEqual(L.staleWaiting([t], 3, now)[0].days, 4);
+});

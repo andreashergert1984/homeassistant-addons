@@ -1,3 +1,12 @@
+## 0.9.0
+
+Expired login, block list, reminders.
+
+- **Expired login is detected.** Until now the board said "logged in" as long as the login file existed, also when every run failed with "OAuth access token has expired", and the tickets fell back into the queue without a word. Now a run that fails at the login marks the login as expired: the board (top line, banner, tab Login), the sensor attribute `anmeldung` (`ok`, `missing`, `expired`) and one notification say so. Scheduled runs and tickets from the todo list, events and notification buttons wait until the login file is renewed; "Run now" on the board tries once more. A successful run or a new login clears the mark.
+- **Block list in every phase.** The proxy refuses `lock.unlock`, `lock.open`, every service of `alarm_control_panel` and Assist (`conversation/*`, `assist_pipeline/run`, `intent/*`), also in an implementation and in the terminal. New option `blocked_services` adds more (`domain.service` or `domain.*`). Before every run the add-on checks that the block holds; if not, the run does not start and a notification says why.
+- **Reminder.** New option `reminder_days` (default 3, 0 = off): once a day at the first run time a notification lists the tickets that have waited for a person (draft, question, acceptance) that many days or longer.
+- **Rules for Claude:** before writing that something is missing or not installed, Claude looks in the knowledge file and checks with `ha-read`, and says how it checked. The store for integrations and cards is not called HACS everywhere. Rule 6 says that locks and alarm panels are also blocked technically.
+
 ## 0.8.4
 
 Claude Code 2.1.337.

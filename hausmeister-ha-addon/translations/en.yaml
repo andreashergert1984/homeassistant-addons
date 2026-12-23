@@ -38,3 +38,9 @@ configuration:
   allow_immediate_from_outside:
     name: Immediate implementation from outside the board
     description: "Off: the prefixes sofort:, now: and ! in the todo list and modus sofort in the event hausmeister_neues_ticket only create a draft (with a note). On: they are implemented right away without a draft. The board and the buttons in notifications are not affected."
+  reminder_days:
+    name: Reminder (days)
+    description: "When a ticket waits this many days for you (draft, question, acceptance), a notification with all such tickets comes once a day at the first run time. 0 turns it off."
+  blocked_services:
+    name: Additionally blocked services
+    description: "Services Claude may never call, not even in an implementation, as domain.service or domain.* (e.g. cover.open_cover or button.*). Opening locks (lock.unlock, lock.open), all services of alarm_control_panel and Assist are always blocked. Before every run the add-on checks that the block holds, otherwise the run does not start."

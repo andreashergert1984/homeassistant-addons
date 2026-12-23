@@ -48,8 +48,11 @@ const opts = {
   inspection_day: raw.inspection_day || 'off',
   language: raw.language || 'auto',
   allow_immediate_from_outside: raw.allow_immediate_from_outside === true,
+  reminder_days: raw.reminder_days === undefined ? 3 : Number(raw.reminder_days),
+  blocked_services: Array.isArray(raw.blocked_services) ? raw.blocked_services : [],
   panel_url: '',
 };
+policy.setBlocked(opts.blocked_services);
 // Until Home Assistant answers, "auto" means English.
 i18n.setLanguage(i18n.resolve(opts.language, null));
 
@@ -150,7 +153,7 @@ async function publish() {
     in_arbeit: runner.current ? `#${runner.current.id}` : null, naechster_lauf: L.nextRun(opts.run_times, new Date()),
     letzter_lauf: last ? last.at : null, letzter_lauf_ergebnis: last ? (last.note || tr('sensor_name.run_tickets', { n: last.tickets.length })) : null,
     vorschlaege_offen: (store.data.suggestions || []).filter((x) => x.state === 'offen').length,
-    angemeldet: runner.loggedIn(), schritt: runner.current ? runner.current.step : null,
+    angemeldet: runner.loggedIn(), anmeldung: runner.loginState(), schritt: runner.current ? runner.current.step : null,
     kontingent_prozent: store.data.quota && store.data.quota.utilization != null ? Math.round(store.data.quota.utilization * 100) : null,
     kontingent_fenster: store.data.quota ? store.data.quota.window : null,
   });
@@ -298,10 +301,25 @@ function maybeInspection(key) {
   console.log(`[hausmeister] inspection #${t.id} created`);
 }
 
+// Once a day at the first run time: tickets that wait for a person for reminder_days days or more.
+async function maybeRemind(key) {
+  const [day, time] = key.split(' ');
+  if (time !== opts.run_times[0] || !(opts.reminder_days > 0) || store.data.last_reminder === day) return;
+  const list = L.staleWaiting(store.data.tickets, opts.reminder_days, Date.now());
+  store.data.last_reminder = day;
+  store.save();
+  if (!list.length) return;
+  const lines = list.slice(0, 8).map((x) => tr(x.days === 1 ? 'remind.line_one' : 'remind.line', { id: x.id, title: x.title, state: L.stateLabel(x.state), days: x.days }));
+  if (list.length > 8) lines.push(tr('remind.more', { n: list.length - 8 }));
+  await ha.notify(tr('remind.title', { n: list.length }), lines.join('\n'), { service: opts.notify_service, id: 'hausmeister_erinnerung', url: opts.panel_url });
+  console.log(`[hausmeister] reminder: ${list.length} tickets wait for a person`);
+}
+
 async function tick() {
   for (const key of L.dueTimes(opts.run_times, new Date(), fired)) {
     fired.add(key);
     maybeInspection(key);
+    maybeRemind(key).catch((e) => console.error('[hausmeister] reminder:', e.message));
     console.log(`[hausmeister] scheduled run ${key}`);
     runner.cycle(`${REASON.schedule} ${key.split(' ')[1]}`).then(() => publish()).catch((e) => console.error(e));
   }
@@ -370,7 +388,7 @@ async function route(req, res) {
     if (req.method === 'GET' && p === '/api/state') {
       return send(res, 200, {
         tickets: store.data.tickets.map((t) => view(t, false)).sort((a, b) => b.updated.localeCompare(a.updated)),
-        runs: store.data.runs.slice(0, 30).map((r) => ({ ...r, reason_label: L.reasonLabel(r.reason), by_label: L.actorLabel(r.by) })), busy: runner.busy, current: runner.current && { ...runner.current, steps: runner.current.steps.slice(-15) }, logged_in: runner.loggedIn(),
+        runs: store.data.runs.slice(0, 30).map((r) => ({ ...r, reason_label: L.reasonLabel(r.reason), by_label: L.actorLabel(r.by) })), busy: runner.busy, current: runner.current && { ...runner.current, steps: runner.current.steps.slice(-15) }, logged_in: runner.loggedIn(), login_state: runner.loginState(),
         suggestions: (store.data.suggestions || []).slice().reverse(), kategorien: L.categories(),
         inspecting: store.data.tickets.some((t) => t.kind === 'rundgang' && ['entwerfen', 'in_arbeit'].includes(t.state)),
         quota: store.data.quota || null, max_quota_percent: opts.max_quota_percent, quota_blocked: runner.quotaBlocked(), watchdog: store.data.watchdog || null,
@@ -516,6 +534,6 @@ async function main() {
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });
 
 module.exports = {
-  route, onUpgrade, store, runner, proxy, opts, onEvent, deps, resetAuthCache, intake, maybeInspection, applyLanguage, writeRuntimeFiles, exportWissen,
+  route, onUpgrade, store, runner, proxy, opts, onEvent, deps, resetAuthCache, intake, maybeInspection, maybeRemind, applyLanguage, writeRuntimeFiles, exportWissen,
   prepareRights, rightsPaths, terminalEnv, terminalArgs, startTerminal,
 };

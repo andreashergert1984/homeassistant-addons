@@ -304,9 +304,34 @@ function inspectionDue(option, date) {
   return v === 'daily' || v === date.getDay();
 }
 
+// Login of Claude: 'missing' (never logged in), 'expired' (a run ended with an auth error and the
+// login was not renewed since) or 'ok'. credMtimeMs: time of the credentials file, failedAt: ISO
+// time of the auth error. Claude rewrites the file when it refreshes, a new login does too.
+function loginState(hasCredentials, credMtimeMs, failedAt) {
+  if (!hasCredentials) return 'missing';
+  if (failedAt && !(Number(credMtimeMs) > Date.parse(failedAt))) return 'expired';
+  return 'ok';
+}
+
+// Tickets that wait for a person (draft, question, acceptance) for at least `days` days, counted
+// from their last change of state. Oldest first.
+const WAITING_STATES = ['entwurf', 'rueckfrage', 'umgesetzt', 'pruefen'];
+function lastMove(t) {
+  const h = (t.history || []).filter((x) => x.to === t.state);
+  return h.length ? h[h.length - 1].at : t.updated;
+}
+function staleWaiting(tickets, days, now) {
+  if (!(days > 0)) return [];
+  const limit = days * 86400000;
+  return tickets
+    .filter((t) => WAITING_STATES.includes(t.state) && now - Date.parse(lastMove(t)) >= limit)
+    .map((t) => ({ id: t.id, title: t.title, state: t.state, since: lastMove(t), days: Math.floor((now - Date.parse(lastMove(t))) / 86400000) }))
+    .sort((a, b) => a.since.localeCompare(b.since));
+}
+
 function slug(s) {
   return String(s).toLowerCase().replace(/\u00e4/g, 'ae').replace(/\u00f6/g, 'oe').replace(/\u00fc/g, 'ue').replace(/\u00df/g, 'ss')
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'ticket';
 }
 
-module.exports = { STATE_KEYS, states, stateLabel, ACTIONS, actionLabel, actionsFor, applyAction, ACTOR, REASON, actorLabel, reasonLabel, CATEGORY_KEYS, categories, INSPECTION_DAYS, inspectionDue, shrunkList, parseTimes, dueTimes, nextRun, dayKey, pickQueue, compareWatch, confirmWatch, watchAlarm, interpretResult, RESULT_SCHEMA, slug, sameKey, VOLATILE, isVolatile, neverVolatile, parseIntake, stepText, parseStream, quotaFrom, quotaBlocks, notifyActions, parseNotifyAction };
+module.exports = { loginState, WAITING_STATES, staleWaiting, STATE_KEYS, states, stateLabel, ACTIONS, actionLabel, actionsFor, applyAction, ACTOR, REASON, actorLabel, reasonLabel, CATEGORY_KEYS, categories, INSPECTION_DAYS, inspectionDue, shrunkList, parseTimes, dueTimes, nextRun, dayKey, pickQueue, compareWatch, confirmWatch, watchAlarm, interpretResult, RESULT_SCHEMA, slug, sameKey, VOLATILE, isVolatile, neverVolatile, parseIntake, stepText, parseStream, quotaFrom, quotaBlocks, notifyActions, parseNotifyAction };

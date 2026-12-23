@@ -385,5 +385,16 @@
  "cli.cfg_git_refused": "cfg-git: Argument nicht erlaubt: {arg}",
  "cli.cfg_git_proxy_failed": "cfg-git: Der Hausmeister-Server hat nicht geantwortet (HTTP {status})",
  "cli.path_not_allowed": "Pfad nicht erlaubt: {path}",
- "cli.option_value": "Option {option} braucht einen Wert."
+ "cli.option_value": "Option {option} braucht einen Wert.",
+ "notify.login_expired": "Die Anmeldung von Claude ist abgelaufen. Bis zur neuen Anmeldung bleiben alle Tickets liegen. Bitte in der Seitenleiste unter Hausmeister, Anmeldung, im Terminal neu einloggen.",
+ "run.block_failed": "Lauf nicht gestartet: die Sperrliste lässt {list} durch",
+ "top.login_expired": "Anmeldung von Claude abgelaufen",
+ "live.login_expired": "Die Anmeldung von Claude ist abgelaufen.",
+ "live.login_expired_hint": "Im Reiter „Anmeldung“ neu einloggen, bis dahin bleiben die Tickets liegen.",
+ "login.heading_expired": "Anmeldung erneuern",
+ "login.expired": "Ein Lauf ist an der Anmeldung gescheitert. Die gespeicherte Anmeldung gilt nicht mehr, auch wenn sie noch vorhanden ist.",
+ "remind.title": "Hausmeister: {n} Tickets warten auf dich",
+ "remind.line": "#{id} {title} ({state} seit {days} Tagen)",
+ "remind.more": "und {n} weitere",
+ "remind.line_one": "#{id} {title} ({state} seit einem Tag)"
 }

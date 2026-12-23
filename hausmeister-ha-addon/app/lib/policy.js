@@ -27,15 +27,47 @@ const readWsAllowed = (type) => READ_WS.has(String(type || ''));
 
 // ---- write mode: what stays closed even during an implementation ----------------------------
 const OUR_EVENTS = ['hausmeister_neues_ticket', 'mobile_app_notification_action'];
+// Services that open the house or switch off its protection. They stay closed in every phase,
+// whatever a ticket or a web page says; the option blocked_services adds more ("domain.service"
+// or "domain.*"). Checked before every run by blockSelfTest().
+const BLOCKED_DEFAULT = ['lock.unlock', 'lock.open', 'alarm_control_panel.*'];
+let blocked = BLOCKED_DEFAULT.slice();
+const BLOCK_RE = /^[a-z0-9_]+\.([a-z0-9_]+|\*)$/;
+function setBlocked(extra) {
+  const add = (Array.isArray(extra) ? extra : []).map((x) => String(x || '').trim().toLowerCase()).filter((x) => BLOCK_RE.test(x));
+  blocked = [...new Set([...BLOCKED_DEFAULT, ...add])];
+  return blocked.slice();
+}
+const blockedList = () => blocked.slice();
+function isBlocked(d, s) {
+  return blocked.some((b) => { const [bd, bs] = b.split('.'); return bd === d && (bs === '*' || bs === s); });
+}
 function serviceDenied(domain, service) {
   const d = String(domain || '').toLowerCase();
   const s = String(service || '').toLowerCase();
-  return d === 'hassio' || d === 'shell_command' || (d === 'homeassistant' && s === 'stop');
+  return d === 'hassio' || d === 'shell_command' || (d === 'homeassistant' && s === 'stop') || isBlocked(d, s);
+}
+// Returns the entries of the block list that the write rules would let through (REST or
+// WebSocket). Empty: the block list holds. A run does not start otherwise.
+function blockSelfTest() {
+  const bad = [];
+  for (const b of [...blocked, 'hassio.addon_stop', 'shell_command.x']) {
+    const [d, s0] = b.split('.');
+    const s = s0 === '*' ? 'any_service' : s0;
+    const rest = restAllowed('write', 'POST', `/services/${d}/${s}`);
+    const ws = !wsWriteDenied('call_service', { domain: d, service: s });
+    const wsUpper = !wsWriteDenied('call_service', { domain: d.toUpperCase(), service: s.toUpperCase() });
+    if (rest || ws || wsUpper) bad.push(b);
+  }
+  if (restAllowed('write', 'POST', '/conversation/process') || !wsWriteDenied('conversation/process', {})) bad.push('conversation');
+  return bad;
 }
 function wsWriteDenied(type, payload = {}) {
   const t = String(type || '');
   if (/^(config\/auth|auth\/|supervisor\/|hassio\/|application_credentials\/)/.test(t)) return true;
   if (t === 'execute_script') return true;
+  // Assist could open a lock by voice command and bypass the block list.
+  if (/^(conversation\/|assist_pipeline\/run|intent\/)/.test(t)) return true;
   if (t === 'call_service') return serviceDenied(payload.domain, payload.service);
   if (t === 'fire_event') return OUR_EVENTS.includes(String(payload.event_type || ''));
   return false;
@@ -60,6 +92,7 @@ function restAllowed(mode, method, sub) {
   if (mode === 'read') return m === 'GET' || (m === 'POST' && (s === '/template' || s === '/config/core/check_config'));
   if (mode !== 'write') return false;
   if (/^\/hassio/.test(s)) return false;
+  if (/^\/(conversation|intent)\//.test(s)) return false;
   const svc = /^\/services\/([^/]+)\/([^/]+)$/.exec(s);
   if (svc && serviceDenied(svc[1], svc[2])) return false;
   const ev = /^\/events\/([^/]+)$/.exec(s);
@@ -157,6 +190,6 @@ function rateTake(times, now, max = 10, windowMs = 3600000) {
 }
 
 module.exports = {
-  INGRESS_IP, ingressAllowed, READ_WS, readWsAllowed, OUR_EVENTS, serviceDenied, wsWriteDenied, corePath, restAllowed,
+  INGRESS_IP, ingressAllowed, READ_WS, readWsAllowed, OUR_EVENTS, BLOCKED_DEFAULT, setBlocked, blockedList, blockSelfTest, serviceDenied, wsWriteDenied, corePath, restAllowed,
   CFG_GIT_SUBS, CFG_GIT_EXCLUDES, cfgGitArgs, cfgGitEnv, SECRET_PATHS, isActiveAdmin, rateTake,
 };

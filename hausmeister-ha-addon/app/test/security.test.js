@@ -279,18 +279,48 @@ test('Benachrichtigungen mit Nonce, Admins, Grenze je Stunde, flüchtige Dateien
   assert.ok(L.isVolatile('zigbee2mqtt/coordinator.json', ['zigbee2mqtt/coordinator.json']));
 });
 
-test('Add-on-Konfiguration 0.8.4: Option, Übersetzungen, Backup-Ausschlüsse, cfg-git im Image', () => {
+test('Add-on-Konfiguration 0.9.0: Optionen, Übersetzungen, Backup-Ausschlüsse, cfg-git im Image', () => {
   const cfg = fs.readFileSync(path.join(ROOT, 'config.yaml'), 'utf8');
-  assert.match(cfg, /^version: "0\.8\.4"$/m);
+  assert.match(cfg, /^version: "0\.9\.0"$/m);
+  assert.match(cfg, /^ {2}reminder_days: 3$/m);
+  assert.match(cfg, /^ {2}reminder_days: int\(0,30\)$/m);
+  assert.match(cfg, /^ {2}blocked_services: \[\]$/m);
   assert.match(cfg, /^ {2}allow_immediate_from_outside: false$/m);
   assert.match(cfg, /^ {2}allow_immediate_from_outside: bool$/m);
   for (const x of ['home/.claude/.credentials.json', 'home/.claude/projects', 'home/.claude/projects/*', 'configgit', 'configgit/*']) assert.ok(cfg.includes(`  - "${x}"\n`), x);
   assert.match(cfg, /^hassio_role: manager$/m);
   for (const lang of ['de', 'en']) {
     const tr = fs.readFileSync(path.join(ROOT, 'translations', `${lang}.yaml`), 'utf8');
-    assert.match(tr, /^ {2}allow_immediate_from_outside:\n {4}name: .+\n {4}description: .+/m, lang);
+    for (const o of ['allow_immediate_from_outside', 'reminder_days', 'blocked_services']) assert.match(tr, new RegExp(`^ {2}${o}:\n {4}name: .+\n {4}description: .+`, 'm'), `${lang} ${o}`);
   }
   const docker = fs.readFileSync(path.join(ROOT, 'Dockerfile'), 'utf8');
   assert.match(docker, /node \/app\/bin\/cfg-git\.js/);
   assert.ok(!fs.existsSync(path.join(APP, 'bin', 'cfg-git')), 'altes Shell-Skript entfernt');
+});
+
+test('Sperrliste: Schlösser, Alarmanlage und Assist bleiben zu', () => {
+  const P = policy;
+  P.setBlocked([]);
+  for (const [d, s] of [['lock', 'unlock'], ['lock', 'open'], ['LOCK', 'Unlock'], ['alarm_control_panel', 'alarm_disarm'], ['alarm_control_panel', 'alarm_arm_home']]) {
+    assert.strictEqual(P.restAllowed('write', 'POST', `/services/${d}/${s}`), false, `${d}.${s} REST`);
+    assert.strictEqual(P.wsWriteDenied('call_service', { domain: d, service: s }), true, `${d}.${s} WS`);
+  }
+  assert.strictEqual(P.restAllowed('write', 'POST', '/services/lock/lock'), true, 'abschließen bleibt erlaubt');
+  assert.strictEqual(P.restAllowed('write', 'POST', '/conversation/process'), false);
+  assert.strictEqual(P.wsWriteDenied('conversation/process', {}), true);
+  assert.strictEqual(P.wsWriteDenied('assist_pipeline/run', {}), true);
+  assert.deepStrictEqual(P.blockSelfTest(), []);
+});
+
+test('Sperrliste: zusätzliche Dienste aus der Option', () => {
+  const P = policy;
+  const list = P.setBlocked(['cover.open_cover', 'button.*', 'kaputt', 'x.y; rm']);
+  assert.ok(list.includes('cover.open_cover') && list.includes('button.*'));
+  assert.ok(!list.includes('kaputt') && !list.includes('x.y; rm'), 'ungültige Einträge fallen weg');
+  assert.strictEqual(P.restAllowed('write', 'POST', '/services/cover/open_cover'), false);
+  assert.strictEqual(P.restAllowed('write', 'POST', '/services/cover/close_cover'), true);
+  assert.strictEqual(P.wsWriteDenied('call_service', { domain: 'button', service: 'press' }), true);
+  assert.deepStrictEqual(P.blockSelfTest(), []);
+  P.setBlocked([]);
+  assert.strictEqual(P.restAllowed('write', 'POST', '/services/cover/open_cover'), true, 'zurückgesetzt');
 });

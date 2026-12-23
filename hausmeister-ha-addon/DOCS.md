@@ -71,6 +71,11 @@ What the add-on does to protect your installation:
   editing; `curl`, `wget` and `nc` are closed in the shell. `cfg-git` checks every argument (no options
   that write files or run programs), leaves these files out of every diff, log and listing and refuses
   them when they are named.
+- **Block list in every phase:** opening locks (`lock.unlock`, `lock.open`), every service of
+  `alarm_control_panel` and Assist (`conversation/process`, `assist_pipeline/run`, `intent/*`) are refused
+  by the proxy, also in an implementation and in the terminal. The option `blocked_services` adds more.
+  Before every run the add-on checks that the block holds; if not, the run does not start. Claude can
+  still write an automation or a script that does such a thing; that shows in the draft.
 - **No Supervisor token for Claude:** neither Claude nor the terminal gets it. Each Claude call gets a
   token of its own for the proxy: read only in drafts and inspections; in an implementation it may also
   write, but never reaches the Supervisor API, the services `hassio.*`, `shell_command.*` and
@@ -221,7 +226,15 @@ otherwise it creates a draft. At most 10 new tickets per hour come in from the t
 ## Sensors
 
 - `sensor.hausmeister_wartet_auf_dich`: tickets that need you (draft, question, acceptance, error).
-- `sensor.hausmeister_offen`: all open tickets, with next run and result of the last run.
+- `sensor.hausmeister_offen`: all open tickets, with next run and result of the last run. The
+  attribute `anmeldung` is `ok`, `missing` or `expired`.
+
+When a run fails at the login (for example "OAuth access token has expired"), the board, the sensor and
+one notification say that the login has expired, even though the login file is still there. Scheduled
+runs and tickets from outside wait until you log in again; "Run now" on the board tries once more.
+
+Once a day at the first run time a notification lists the tickets that have waited for you (draft,
+question, acceptance) for `reminder_days` days or more.
 
 Entity IDs and attribute names stay the same in every language; the friendly names follow the
 language. The sensors are recreated by the add-on after a restart of Home Assistant (within 15 minutes).
@@ -243,6 +256,8 @@ language. The sensors are recreated by the add-on after a restart of Home Assist
 | `inspection_day` | off | Inspection for suggestions: `off`, `daily` or a weekday (`mon` … `sun`). The German values `aus`, `taeglich` and `mo` … `so` still work. |
 | `language` | auto | `auto` follows Home Assistant (German or English, otherwise English), `de` German, `en` English. |
 | `allow_immediate_from_outside` | false | `sofort:`/`now:`/`!` in the todo list and `modus: sofort` in the event implement right away. Off: a draft first. The board and notification buttons are not affected. |
+| `reminder_days` | 3 | Daily reminder of tickets that wait for you this many days or longer, 0 turns it off. |
+| `blocked_services` | [] | More services Claude may never call, as `domain.service` or `domain.*`. Locks, alarm panels and Assist are always blocked. |
 
 ## Deutsch
 
@@ -316,6 +331,11 @@ Was das Add-on zum Schutz deiner Installation tut:
   und Bearbeiten gesperrt; `curl`, `wget` und `nc` sind in der Shell gesperrt. `cfg-git` prüft jedes
   Argument (keine Optionen, die Dateien schreiben oder Programme starten), lässt diese Dateien in jedem
   Diff, Log und jeder Liste aus und lehnt sie ab, wenn sie genannt werden.
+- **Sperrliste in jeder Phase:** Schlösser öffnen (`lock.unlock`, `lock.open`), alle Dienste von
+  `alarm_control_panel` und Assist (`conversation/process`, `assist_pipeline/run`, `intent/*`) lehnt der
+  Proxy ab, auch in der Umsetzung und im Terminal. Die Option `blocked_services` sperrt weitere. Vor
+  jedem Lauf prüft das Add-on, ob die Sperre greift; sonst startet der Lauf nicht. Eine Automation oder
+  ein Skript, das so etwas tut, kann Claude trotzdem schreiben; das steht dann im Entwurf.
 - **Kein Supervisor-Token für Claude:** Weder Claude noch das Terminal bekommen es. Jeder Claude-Aufruf
   bekommt ein eigenes Token für den Proxy: im Entwurf und Rundgang nur lesend; in der Umsetzung auch
   schreibend, aber nie an die Supervisor-API, die Dienste `hassio.*`, `shell_command.*` und
@@ -473,6 +493,15 @@ entsteht ein Entwurf. Aus To-do-Liste und Ereignissen kommen höchstens 10 neue 
 
 - `sensor.hausmeister_wartet_auf_dich`: Tickets, die dich brauchen (Entwurf, Rückfrage, Abnahme, Fehler).
 - `sensor.hausmeister_offen`: alle offenen Tickets, mit nächstem Lauf und Ergebnis des letzten Laufs.
+  Das Attribut `anmeldung` ist `ok`, `missing` (nie angemeldet) oder `expired` (abgelaufen).
+
+Scheitert ein Lauf an der Anmeldung (zum Beispiel „OAuth access token has expired“), zeigen Board,
+Sensor und eine Meldung, dass die Anmeldung abgelaufen ist, auch wenn die Anmeldedatei noch da ist.
+Geplante Läufe und Tickets von außerhalb warten, bis du dich neu anmeldest; „Jetzt ausführen“ im Board
+versucht es noch einmal.
+
+Einmal am Tag zur ersten Laufzeit listet eine Meldung die Tickets, die seit `reminder_days` Tagen oder
+länger auf dich warten (Entwurf, Rückfrage, Abnahme).
 
 Entitäts-IDs und Attributnamen sind in jeder Sprache gleich, die Anzeigenamen folgen der Sprache.
 Nach einem Neustart von Home Assistant legt das Add-on die Sensoren innerhalb von 15 Minuten neu an.
@@ -494,3 +523,5 @@ Nach einem Neustart von Home Assistant legt das Add-on die Sensoren innerhalb vo
 | `inspection_day` | off | Rundgang für Vorschläge: `off`, `daily` oder ein Wochentag (`mon` … `sun`). Die deutschen Werte `aus`, `taeglich` und `mo` … `so` gelten weiter. |
 | `language` | auto | `auto` folgt Home Assistant (Deutsch oder Englisch, sonst Englisch), `de` Deutsch, `en` Englisch. |
 | `allow_immediate_from_outside` | false | `sofort:`/`now:`/`!` in der To-do-Liste und `modus: sofort` im Ereignis setzen sofort um. Aus: zuerst ein Entwurf. Board und Knöpfe in Meldungen sind nicht betroffen. |
+| `reminder_days` | 3 | Tägliche Erinnerung an Tickets, die so viele Tage oder länger auf dich warten, 0 = aus. |
+| `blocked_services` | [] | Weitere Dienste, die Claude nie aufrufen darf, als `domain.dienst` oder `domain.*`. Schlösser, Alarmanlagen und Assist sind immer gesperrt. |

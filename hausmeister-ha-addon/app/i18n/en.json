@@ -385,5 +385,16 @@
  "cli.cfg_git_refused": "cfg-git: argument not allowed: {arg}",
  "cli.cfg_git_proxy_failed": "cfg-git: the Hausmeister server did not answer (HTTP {status})",
  "cli.path_not_allowed": "Path not allowed: {path}",
- "cli.option_value": "Option {option} needs a value."
+ "cli.option_value": "Option {option} needs a value.",
+ "notify.login_expired": "The login of Claude has expired. All tickets wait until it is renewed. Please log in again in the terminal from the sidebar under Hausmeister, Login.",
+ "run.block_failed": "Run not started: the block list lets {list} through",
+ "top.login_expired": "Login of Claude expired",
+ "live.login_expired": "The login of Claude has expired.",
+ "live.login_expired_hint": "Log in again on the tab \"Login\", until then the tickets wait.",
+ "login.heading_expired": "Renew the login",
+ "login.expired": "A run failed at the login. The stored login no longer works, even though it is still there.",
+ "remind.title": "Hausmeister: {n} tickets wait for you",
+ "remind.line": "#{id} {title} ({state} for {days} days)",
+ "remind.more": "and {n} more",
+ "remind.line_one": "#{id} {title} ({state} for one day)"
 }

@@ -67,6 +67,7 @@ const out = rundgang
     ? { status: 'entwurf', zusammenfassung: 'Ich würde eine Zeile ergänzen.', details: '- configuration.yaml: automation einbinden' }
     : { status: 'umgesetzt', zusammenfassung: 'Zeile ergänzt.', details: 'erledigt', geaenderte_dateien: ['configuration.yaml'] };
 const say = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
+if (fs.existsSync(${JSON.stringify(path.join(tmp, 'auth-expired'))})) { say({ type: 'result', is_error: true, session_id: 'sess-x', result: 'Failed to authenticate. API Error: 401 OAuth access token has expired.' }); return; }
 say({ type: 'system', subtype: 'init' });
 say({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', unifiedWindows: { five_hour: { utilization: 0.2, resetsAt: 4102444800 }, seven_day: { utilization: Number(process.env.FAKE_QUOTA || 0.1), resetsAt: 4102444800 } } } });
 say({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: '/homeassistant/configuration.yaml' } }] } });
@@ -560,4 +561,66 @@ test('0.8.1: Rechte beim Start nur mit Benutzer; ohne Benutzer alles wie bisher'
     assert.strictEqual(p.gitDir, process.env.HM_GIT_DIR);
     assert.strictEqual(p.config, cfg);
   } finally { mod.runner.runAs = before; }
+});
+
+test('0.9.0: abgelaufene Anmeldung wird erkannt, gemeldet und blockiert geplante Läufe', async () => {
+  const oldHome = process.env.HOME;
+  const home = path.join(tmp, 'home-login');
+  fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+  const cred = path.join(home, '.claude', '.credentials.json');
+  fs.writeFileSync(cred, '{}');
+  fs.utimesSync(cred, new Date(Date.now() - 86400000), new Date(Date.now() - 86400000));
+  process.env.HOME = home;
+  const argsLog = path.join(tmp, 'claude-args.log');
+  const claudeCalls = () => (fs.existsSync(argsLog) ? fs.readFileSync(argsLog, 'utf8').trim().split('\n').length : 0);
+  try {
+    delete mod.store.data.login_failed_at;
+    mod.store.data.quota = null;
+    const id = (await post('/api/tickets', { title: 'Anmeldung testen', mode: 'entwurf' })).body.id;
+    fs.writeFileSync(path.join(tmp, 'auth-expired'), '');
+    const n0 = bodies.length;
+    const run = await mod.runner.cycle('Zeitplan 11:00');
+    assert.match(run.note, /Anmeldung abgelaufen/);
+    assert.strictEqual((await get(`/api/tickets/${id}`)).state, 'entwerfen', 'Ticket bleibt in der Schlange');
+    const st = await get('/api/state');
+    assert.strictEqual(st.login_state, 'expired');
+    assert.strictEqual(st.logged_in, false, 'Datei vorhanden, gilt aber nicht mehr');
+    assert.ok(bodies.slice(n0).some((b) => b.body.includes('hausmeister_login')), 'eine Meldung');
+    const calls = claudeCalls();
+    const again = await mod.runner.cycle('Zeitplan 16:00');
+    assert.match(again.note, /Anmeldung abgelaufen/);
+    assert.strictEqual(claudeCalls(), calls, 'geplanter Lauf startet Claude nicht');
+    assert.strictEqual(bodies.slice(n0).filter((b) => b.body.includes('hausmeister_login')).length, 1, 'nur einmal gemeldet');
+    // Neu angemeldet: die Datei ist neuer als der Fehler.
+    fs.rmSync(path.join(tmp, 'auth-expired'));
+    fs.utimesSync(cred, new Date(Date.now() + 1000), new Date(Date.now() + 1000));
+    assert.strictEqual(mod.runner.loginState(), 'ok');
+    assert.strictEqual(mod.store.data.login_failed_at, undefined);
+    await mod.runner.cycle('Zeitplan 11:00');
+    assert.strictEqual((await get(`/api/tickets/${id}`)).state, 'entwurf');
+    await post(`/api/tickets/${id}/action`, { action: 'verwerfen' });
+  } finally {
+    process.env.HOME = oldHome;
+    fs.rmSync(path.join(tmp, 'auth-expired'), { force: true });
+  }
+});
+
+test('0.9.0: Erinnerung an wartende Tickets einmal am Tag zur ersten Laufzeit', async () => {
+  const id = (await post('/api/tickets', { title: 'Wartet auf Abnahme', mode: 'entwurf' })).body.id;
+  const t = mod.store.get(id);
+  t.state = 'pruefen';
+  t.history.push({ at: new Date(Date.now() - 4 * 86400000).toISOString(), to: 'pruefen' });
+  mod.store.save();
+  mod.opts.reminder_days = 3;
+  delete mod.store.data.last_reminder;
+  const day = require('../lib/logic').dayKey(new Date());
+  const n0 = bodies.length;
+  await mod.maybeRemind(`${day} 11:00`);
+  const sent = bodies.slice(n0).filter((b) => b.body.includes('hausmeister_erinnerung'));
+  assert.strictEqual(sent.length, 1);
+  assert.match(sent[0].body, new RegExp(`#${id} Wartet auf Abnahme`));
+  await mod.maybeRemind(`${day} 11:00`);
+  assert.strictEqual(bodies.slice(n0).filter((b) => b.body.includes('hausmeister_erinnerung')).length, 1, 'nur einmal am Tag');
+  t.state = 'verworfen';
+  mod.store.save();
 });
