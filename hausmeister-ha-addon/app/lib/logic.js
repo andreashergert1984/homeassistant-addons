@@ -245,6 +245,8 @@ const RESULT_SCHEMA = {
     geaenderte_dateien: { type: 'array', items: { type: 'string' } },
     ha_aenderungen: { type: 'array', items: { type: 'string' }, description: 'Things changed through the API, e.g. dashboard xyz, automation abc' },
     test: { type: 'string', description: 'How a person checks the result' },
+    belege: { type: 'array', items: { type: 'string' }, description: 'Evidence: the commands you ran and the relevant part of their output. Required for rueckfrage and fehler and for every claim that something is missing, impossible or unknown.' },
+    lehre: { type: 'string', description: 'Optional: one short, lasting lesson for future tickets (a wrong assumption that was corrected, a command that works here, a name that differs). Facts only, no secrets.' },
     vorschlaege: {
       type: 'array',
       description: 'Only in an inspection: what you would change',
@@ -314,6 +316,54 @@ function loginState(hasCredentials, credMtimeMs, failedAt) {
   return 'ok';
 }
 
+// Replaces secrets (the token of Claude) in a text before it is stored, shown or sent.
+function redact(text, secrets) {
+  let out = String(text == null ? '' : text);
+  for (const sec of secrets || []) if (sec && sec.length >= 12) out = out.split(sec).join('[***]');
+  return out;
+}
+function redactDeep(v, secrets) {
+  if (typeof v === 'string') return redact(v, secrets);
+  if (Array.isArray(v)) return v.map((x) => redactDeep(x, secrets));
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, redactDeep(x, secrets)]));
+  return v;
+}
+
+// Appends a lesson to the section `heading` of the knowledge file (created at the end if missing).
+// Same text again: nothing changes. At most `max` lessons, the oldest go.
+function addLesson(doc, heading, line, max = 60) {
+  const text = String(line || '').replace(/\s+/g, ' ').trim();
+  if (!text) return doc;
+  const body = String(doc || '');
+  const lines = body.split('\n');
+  let start = lines.findIndex((l) => l.trim() === `## ${heading}`);
+  if (start < 0) {
+    const sep = body.endsWith('\n') || !body ? '' : '\n';
+    return `${body}${sep}\n## ${heading}\n\n- ${text}\n`;
+  }
+  let end = lines.findIndex((l, i) => i > start && /^## /.test(l));
+  if (end < 0) end = lines.length;
+  const items = lines.slice(start + 1, end).filter((l) => l.startsWith('- '));
+  const plain = (l) => l.replace(/^- (\d{4}-\d\d-\d\d )?(#\d+ )?/, '').trim();
+  const core = plain(`- ${text}`);
+  if (items.some((l) => plain(l) === core)) return doc;
+  const kept = [...items, `- ${text}`].slice(-max);
+  const tail = lines.slice(end);
+  return [...lines.slice(0, start + 1), '', ...kept, '', ...tail].join('\n').replace(/\n{3,}/g, '\n\n');
+}
+
+// Other tickets for the context of a run: open ones and the last closed, one line each.
+function ticketOverview(tickets, currentId, closedMax = 10) {
+  const open = tickets.filter((t) => t.id !== currentId && t.kind !== 'rundgang' && !['erledigt', 'verworfen'].includes(t.state));
+  const closed = tickets.filter((t) => t.id !== currentId && t.kind !== 'rundgang' && ['erledigt', 'verworfen'].includes(t.state))
+    .sort((a, b) => String(b.updated).localeCompare(String(a.updated))).slice(0, closedMax);
+  const line = (t) => {
+    const last = (t.results || []).filter((r) => r.summary).pop();
+    return `- #${t.id} [${stateLabel(t.state)}] ${t.title}${last ? `: ${String(last.summary).replace(/\s+/g, ' ').slice(0, 160)}` : ''}`;
+  };
+  return [...open.map(line), ...closed.map(line)];
+}
+
 // Token of `claude setup-token`: one line, no spaces, plausible length. Only a sanity check.
 const tokenValid = (t) => /^[A-Za-z0-9_\-.]{20,500}$/.test(String(t || ''));
 // Short fingerprint to remember a refused token without storing it.
@@ -340,4 +390,4 @@ function slug(s) {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'ticket';
 }
 
-module.exports = { loginState, tokenValid, fingerprint, WAITING_STATES, staleWaiting, STATE_KEYS, states, stateLabel, ACTIONS, actionLabel, actionsFor, applyAction, ACTOR, REASON, actorLabel, reasonLabel, CATEGORY_KEYS, categories, INSPECTION_DAYS, inspectionDue, shrunkList, parseTimes, dueTimes, nextRun, dayKey, pickQueue, compareWatch, confirmWatch, watchAlarm, interpretResult, RESULT_SCHEMA, slug, sameKey, VOLATILE, isVolatile, neverVolatile, parseIntake, stepText, parseStream, quotaFrom, quotaBlocks, notifyActions, parseNotifyAction };
+module.exports = { redact, redactDeep, addLesson, ticketOverview, loginState, tokenValid, fingerprint, WAITING_STATES, staleWaiting, STATE_KEYS, states, stateLabel, ACTIONS, actionLabel, actionsFor, applyAction, ACTOR, REASON, actorLabel, reasonLabel, CATEGORY_KEYS, categories, INSPECTION_DAYS, inspectionDue, shrunkList, parseTimes, dueTimes, nextRun, dayKey, pickQueue, compareWatch, confirmWatch, watchAlarm, interpretResult, RESULT_SCHEMA, slug, sameKey, VOLATILE, isVolatile, neverVolatile, parseIntake, stepText, parseStream, quotaFrom, quotaBlocks, notifyActions, parseNotifyAction };

@@ -411,5 +411,11 @@
  "token.saved": "Token gespeichert",
  "token.removed": "Token gelöscht",
  "token.confirm_remove": "Token wirklich löschen? Danach gilt nur noch die Anmeldung aus dem Terminal.",
- "err.token_invalid": "Das sieht nicht nach einem Token aus (eine Zeile ohne Leerzeichen, mindestens 20 Zeichen)."
+ "err.token_invalid": "Das sieht nicht nach einem Token aus (eine Zeile ohne Leerzeichen, mindestens 20 Zeichen).",
+ "knowledge.lessons": "Lehren aus Tickets",
+ "prompt.asked": "Deine letzte Rückfrage in diesem Ticket war:",
+ "prompt.asked_hint": "Die Antwort steht in den neuesten Kommentaren oben. Geh von der Antwort aus und frag nicht dasselbe noch einmal.",
+ "prompt.others": "Andere Tickets (offen und zuletzt abgeschlossen), zum Abgleich und um Doppelarbeit zu vermeiden:",
+ "doc.evidence": "**Belege:**",
+ "doc.lesson": "**Lehre:** {lesson}"
 }

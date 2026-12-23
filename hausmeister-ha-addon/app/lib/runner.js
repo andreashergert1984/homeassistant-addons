@@ -91,6 +91,13 @@ function promptFor(t, phase, store) {
   if (t.kind === 'rundgang') return rundgangPrompt(store ? store.knownSuggestions() : []);
   const parts = [tr('prompt.ticket', { id: t.id, title: t.title }), '', t.text || tr('prompt.no_description'), ''];
   if (t.comments.length) parts.push(tr('prompt.comments'), ...t.comments.map((c) => `- ${c.at} ${c.by}: ${c.text}`), '');
+  // The last question of Claude next to the answer (the answer is the newest comment).
+  const asked = [...t.results].reverse().find((r) => r.question);
+  if (asked && t.comments.some((c) => c.at > asked.at)) parts.push(tr('prompt.asked'), asked.question, tr('prompt.asked_hint'), '');
+  if (store) {
+    const other = L.ticketOverview(store.data.tickets, t.id);
+    if (other.length) parts.push(tr('prompt.others'), ...other, '');
+  }
   const last = [...t.results].reverse().find((r) => r.phase === 'entwerfen' && r.kind === 'entwurf');
   const prev = [...t.results].reverse().find((r) => r.phase === 'umsetzen');
   if (phase === 'entwerfen') {
@@ -281,6 +288,15 @@ class Runner {
 
   loggedIn() { return this.loginState() === 'ok'; }
 
+  // A lesson from a run goes into the knowledge file, which every run reads first.
+  learn(lesson, id) {
+    try {
+      const doc = fs.existsSync(WISSEN) ? fs.readFileSync(WISSEN, 'utf8') : '';
+      const next = L.addLesson(doc, tr('knowledge.lessons'), `${new Date().toISOString().slice(0, 10)} #${id} ${lesson}`);
+      if (next !== doc) fs.writeFileSync(WISSEN, next);
+    } catch (e) { console.error('[hausmeister] lesson not saved:', e.message); }
+  }
+
   // Environment for the next Claude call: the token while it works, otherwise the login file.
   authEnv() {
     return this.tokenState() === 'ok' ? { CLAUDE_CODE_OAUTH_TOKEN: this.readToken() } : {};
@@ -455,11 +471,13 @@ class Runner {
       } finally { if (proxyToken) this.proxy.revoke(proxyToken); }
       this.child = null;
       result.steps = cur.steps.slice(-80).map((x) => x.text);
-      const r = proc.signal ? { kind: 'fehler', message: tr('run.timeout', { min: this.opts.run_timeout_minutes }) } : L.interpretResult(phase, proc.stdout || proc.stderr);
+      const secrets = [this.readToken(), process.env.CLAUDE_CODE_OAUTH_TOKEN, process.env.ANTHROPIC_API_KEY];
+      const r = L.redactDeep(proc.signal ? { kind: 'fehler', message: tr('run.timeout', { min: this.opts.run_timeout_minutes }) } : L.interpretResult(phase, proc.stdout || proc.stderr), secrets);
       if (r.session_id) t.session_id = r.session_id;
       Object.assign(result, { kind: r.kind, message: r.message, cost: r.cost, turns: r.turns, denied: r.denied });
       r.auth = result.auth;
-      if (r.out) Object.assign(result, { summary: r.out.zusammenfassung, details: r.out.details, question: r.out.frage, files: r.out.geaenderte_dateien || [], api: r.out.ha_aenderungen || [], test: r.out.test });
+      if (r.out) Object.assign(result, { summary: r.out.zusammenfassung, details: r.out.details, question: r.out.frage, files: r.out.geaenderte_dateien || [], api: r.out.ha_aenderungen || [], test: r.out.test, evidence: r.out.belege || [], lesson: r.out.lehre || '' });
+      if (result.lesson) this.learn(String(result.lesson).slice(0, 300), t.id);
 
       if (t.kind === 'rundgang' && r.kind === 'entwurf') {
         const added = s.addSuggestions(r.out.vorschlaege || [], t.id);

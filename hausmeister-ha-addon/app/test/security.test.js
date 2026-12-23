@@ -279,9 +279,9 @@ test('Benachrichtigungen mit Nonce, Admins, Grenze je Stunde, flüchtige Dateien
   assert.ok(L.isVolatile('zigbee2mqtt/coordinator.json', ['zigbee2mqtt/coordinator.json']));
 });
 
-test('Add-on-Konfiguration 0.10.1: Optionen, Übersetzungen, Backup-Ausschlüsse, cfg-git im Image', () => {
+test('Add-on-Konfiguration 0.11.0: Optionen, Übersetzungen, Backup-Ausschlüsse, cfg-git im Image', () => {
   const cfg = fs.readFileSync(path.join(ROOT, 'config.yaml'), 'utf8');
-  assert.match(cfg, /^version: "0\.10\.1"$/m);
+  assert.match(cfg, /^version: "0\.11\.0"$/m);
   assert.match(cfg, /^ {2}reminder_days: 3$/m);
   assert.match(cfg, /^ {2}reminder_days: int\(0,30\)$/m);
   assert.match(cfg, /^ {2}blocked_services: \[\]$/m);
@@ -323,4 +323,9 @@ test('Sperrliste: zusätzliche Dienste aus der Option', () => {
   assert.deepStrictEqual(P.blockSelfTest(), []);
   P.setBlocked([]);
   assert.strictEqual(P.restAllowed('write', 'POST', '/services/cover/open_cover'), true, 'zurückgesetzt');
+});
+
+test('Store lesbar im Entwurf, Installieren nur in der Umsetzung', () => {
+  for (const c of ['marketplace/info', 'marketplace/repositories/list', 'marketplace/repository/info']) assert.ok(policy.readWsAllowed(c), c);
+  for (const c of ['marketplace/repository/install', 'marketplace/repository/uninstall']) assert.ok(!policy.readWsAllowed(c), c);
 });

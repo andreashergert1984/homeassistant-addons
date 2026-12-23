@@ -1,3 +1,14 @@
+## 0.11.0
+
+Claude works more carefully and learns from tickets.
+
+- **New section "How you work" in the rules:** measure first (values, history, logbook), find out what can be read instead of asking (who changed something shows in the logbook), do not give up at the first failing command, check the facts again right before the result, ask only for decisions and give a recommendation.
+- **Evidence:** new result field `belege` with the commands and the decisive output, required for questions, errors and every claim that something is missing or impossible. The ticket document shows it.
+- **Lessons:** new result field `lehre`. The add-on appends it, with date and ticket, to the section "Lessons from tickets" of the knowledge file, which every run reads first; the same lesson twice is kept once, at most 60, each at most 300 characters. Drafts can teach too, without write access.
+- **More context per run:** the task lists the other open and the last ten closed tickets with one line each, and after an answered question it repeats Claude's last question next to the answer.
+- **The store is readable in drafts:** `marketplace/info`, `marketplace/repositories/list`, `marketplace/repository/info` and `marketplace/repository/releases`. A draft no longer has to guess whether a card or integration is installed. Installing and removing stay with the implementation.
+- **The token is blacked out:** the token of Claude (and an API key) is replaced by `[***]` in every result before it is stored, shown or sent.
+
 ## 0.10.1
 
 Cleanup of the add-on configuration.

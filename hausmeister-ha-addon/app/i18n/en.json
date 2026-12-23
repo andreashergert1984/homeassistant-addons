@@ -411,5 +411,11 @@
  "token.saved": "Token saved",
  "token.removed": "Token removed",
  "token.confirm_remove": "Really remove the token? Then only the login of the terminal counts.",
- "err.token_invalid": "This does not look like a token (one line without spaces, at least 20 characters)."
+ "err.token_invalid": "This does not look like a token (one line without spaces, at least 20 characters).",
+ "knowledge.lessons": "Lessons from tickets",
+ "prompt.asked": "Your last question in this ticket was:",
+ "prompt.asked_hint": "The answer is in the newest comments above. Start from the answer and do not ask the same again.",
+ "prompt.others": "Other tickets (open and recently closed), to compare and to avoid double work:",
+ "doc.evidence": "**Evidence:**",
+ "doc.lesson": "**Lesson:** {lesson}"
 }

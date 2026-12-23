@@ -22,6 +22,8 @@ const READ_WS = new Set([
   'person/list', 'zone/list', 'tag/list', 'schedule/list', 'counter/list', 'timer/list', 'input_boolean/list',
   'input_number/list', 'input_select/list', 'input_text/list', 'input_datetime/list', 'input_button/list',
   'assist_pipeline/pipeline/list',
+  // the store (HACS is called marketplace here): drafts must see what is installed
+  'marketplace/info', 'marketplace/repositories/list', 'marketplace/repository/info', 'marketplace/repository/releases',
 ]);
 const readWsAllowed = (type) => READ_WS.has(String(type || ''));
 

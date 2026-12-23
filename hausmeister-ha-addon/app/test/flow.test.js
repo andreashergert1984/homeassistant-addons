@@ -67,6 +67,8 @@ const out = rundgang
     ? { status: 'entwurf', zusammenfassung: 'Ich würde eine Zeile ergänzen.', details: '- configuration.yaml: automation einbinden' }
     : { status: 'umgesetzt', zusammenfassung: 'Zeile ergänzt.', details: 'erledigt', geaenderte_dateien: ['configuration.yaml'] };
 const say = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
+const extraFile = ${JSON.stringify(path.join(tmp, 'fake-extra.json'))};
+if (fs.existsSync(extraFile)) Object.assign(out, JSON.parse(fs.readFileSync(extraFile, 'utf8')));
 fs.appendFileSync(${JSON.stringify(path.join(tmp, 'claude-auth.log'))}, (process.env.CLAUDE_CODE_OAUTH_TOKEN || '') + '\\n');
 if (/^badtoken/.test(process.env.CLAUDE_CODE_OAUTH_TOKEN || '')) { say({ type: 'result', is_error: true, session_id: 'sess-x', result: 'Failed to authenticate. API Error: 401 Invalid bearer token' }); return; }
 if (fs.existsSync(${JSON.stringify(path.join(tmp, 'auth-expired'))})) { say({ type: 'result', is_error: true, session_id: 'sess-x', result: 'Failed to authenticate. API Error: 401 OAuth access token has expired.' }); return; }
@@ -660,4 +662,42 @@ test('0.10.0: Token aus claude setup-token zuerst, Anmeldung aus dem Terminal al
   assert.strictEqual((await post('/api/login/token', { token: '' })).body.token_state, 'none');
   assert.ok(!fs.existsSync(path.join(tmp, 'oauth-token')));
   await post(`/api/tickets/${id}/action`, { action: 'verwerfen' });
+});
+
+test('0.11.0: Lehre landet im Wissen, Belege im Ticket, das Token nirgends', async () => {
+  delete mod.store.data.login_failed_at;
+  await post('/api/login/token', { token: 'goodtoken-geheim-0123456789' });
+  fs.writeFileSync(path.join(tmp, 'fake-extra.json'), JSON.stringify({
+    details: 'Umgebung: CLAUDE_CODE_OAUTH_TOKEN=goodtoken-geheim-0123456789',
+    belege: ['ha-read ws marketplace/repositories/list: installed false', 'echo goodtoken-geheim-0123456789'],
+    lehre: 'Der Store heißt hier marketplace, nicht HACS.',
+  }));
+  try {
+    const id = (await post('/api/tickets', { title: 'Lernen', mode: 'entwurf' })).body.id;
+    await mod.runner.cycle('Zeitplan 11:00');
+    const t = await get(`/api/tickets/${id}`);
+    assert.strictEqual(t.state, 'entwurf');
+    const r = t.results[t.results.length - 1];
+    assert.ok(!JSON.stringify(t).includes('goodtoken-geheim'), 'Token geschwärzt');
+    assert.match(r.details, /\[\*\*\*\]/);
+    assert.strictEqual(r.evidence.length, 2);
+    const wissen = fs.readFileSync(process.env.HM_WISSEN, 'utf8');
+    assert.match(wissen, /## Lehren aus Tickets\n\n- \d{4}-\d\d-\d\d #\d+ Der Store heißt hier marketplace, nicht HACS\./);
+    const doc = fs.readdirSync(path.join(tmp, 'share', 'tickets')).find((f) => f.startsWith(String(id).padStart(4, '0')));
+    const text = fs.readFileSync(path.join(tmp, 'share', 'tickets', doc), 'utf8');
+    assert.match(text, /\*\*Belege:\*\*/);
+    assert.ok(!text.includes('goodtoken-geheim'));
+    // Gleiche Lehre noch einmal: kein zweiter Eintrag.
+    const id2 = (await post('/api/tickets', { title: 'Lernen 2', mode: 'entwurf' })).body.id;
+    await mod.runner.cycle('Zeitplan 11:00');
+    assert.strictEqual(fs.readFileSync(process.env.HM_WISSEN, 'utf8').split('Der Store heißt hier marketplace').length - 1, 1);
+    // Der Auftrag nennt andere Tickets und die beantwortete Rückfrage.
+    const args = fs.readFileSync(path.join(tmp, 'claude-args.log'), 'utf8').trim().split('\n').pop();
+    assert.match(JSON.parse(args)[1], /Andere Tickets/);
+    assert.match(JSON.parse(args)[1], new RegExp(`#${id} \\[`));
+    for (const x of [id, id2]) await post(`/api/tickets/${x}/action`, { action: 'verwerfen' });
+  } finally {
+    fs.rmSync(path.join(tmp, 'fake-extra.json'), { force: true });
+    await post('/api/login/token', { token: '' });
+  }
 });

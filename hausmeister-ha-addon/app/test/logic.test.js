@@ -177,3 +177,27 @@ test('Token: Plausibilität und Fingerabdruck', () => {
   assert.strictEqual(L.fingerprint('a').length, 16);
   assert.notStrictEqual(L.fingerprint('a'), L.fingerprint('b'));
 });
+
+test('Lehren: anhängen, nicht doppelt, begrenzt', () => {
+  let d = '# Wissen\n\n## Heizung\n\n- Fakt\n';
+  d = L.addLesson(d, 'Lehren aus Tickets', '2026-12-23 #41 A');
+  assert.match(d, /## Lehren aus Tickets\n\n- 2026-12-23 #41 A\n/);
+  assert.strictEqual(L.addLesson(d, 'Lehren aus Tickets', '2026-12-24 #42 A'), d, 'gleicher Inhalt mit anderem Datum ist doppelt');
+  d = L.addLesson(d, 'Lehren aus Tickets', '2026-12-24 #42 B');
+  assert.match(d, /- 2026-12-23 #41 A\n- 2026-12-24 #42 B\n/);
+  assert.match(d, /## Heizung\n\n- Fakt/, 'andere Abschnitte bleiben');
+  let e = '## Lehren aus Tickets\n\n- x\n\n## Danach\n\n- bleibt\n';
+  for (let i = 0; i < 5; i += 1) e = L.addLesson(e, 'Lehren aus Tickets', `L${i}`, 3);
+  assert.deepStrictEqual(e.match(/^- L\d/gm), ['- L2', '- L3', '- L4']);
+  assert.match(e, /## Danach\n\n- bleibt/);
+});
+
+test('Schwärzen und Ticketübersicht', () => {
+  assert.strictEqual(L.redact('a sk-ant-oat01-xyzxyzxyzxyz b', ['sk-ant-oat01-xyzxyzxyzxyz']), 'a [***] b');
+  assert.strictEqual(L.redact('kurz abc', ['abc']), 'kurz abc', 'zu kurze Werte werden nicht ersetzt');
+  assert.deepStrictEqual(L.redactDeep({ a: ['x secret-value-123456'], n: 1 }, ['secret-value-123456']), { a: ['x [***]'], n: 1 });
+  const tk = (id, state, updated) => ({ id, title: `T${id}`, state, updated, results: [{ summary: `S${id}` }] });
+  const lines = L.ticketOverview([tk(1, 'erledigt', '2026-12-01'), tk(2, 'entwurf', '2026-12-02'), tk(3, 'erledigt', '2026-12-03'), tk(4, 'neu', '2026-12-04')], 4, 1);
+  assert.deepStrictEqual(lines.map((l) => l.slice(0, 4)), ['- #2', '- #3']);
+  assert.match(lines[0], /S2$/);
+});
