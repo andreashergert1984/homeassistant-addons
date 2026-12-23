@@ -1,0 +1,12 @@
+---
+extends: default
+ignore: |
+  gitlab-ce/
+rules:
+  document-start: disable
+  line-length: disable
+  indentation:
+    spaces: consistent
+    indent-sequences: whatever
+  truthy:
+    check-keys: false

@@ -1,0 +1,48 @@
+---
+name: Lint
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  yamllint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: pipx run yamllint .
+
+  hadolint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hadolint/hadolint-action@v3.5.0
+        with:
+          dockerfile: Dockerfile
+          recursive: true
+          failure-threshold: error
+
+  addon-linter:
+    runs-on: ubuntu-latest
+    # Not blocking yet: the existing add-on configs still have open findings.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        addon:
+          - echo-server-ha-addon
+          - garage-ha-addon
+          - gitlab-runner-ha-addon
+          - hausmeister-ha-addon
+          - jitsi-meet-ha-addon
+          - minio-ha-addon
+          - odoo-ha-addon
+          - yuvomi-ha-addon
+    steps:
+      - uses: actions/checkout@v7
+      - uses: frenck/action-app-linter@v2.21.3
+        with:
+          path: ./${{ matrix.addon }}
