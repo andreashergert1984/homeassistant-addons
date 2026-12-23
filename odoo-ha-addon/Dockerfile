@@ -1,4 +1,4 @@
-FROM python:3.11-slim-bullseye
+FROM python:3.12-slim-bookworm
 
 ENV LANG=C.UTF-8
 ENV ODOO_VERSION=18.0
@@ -11,12 +11,19 @@ ENV POSTGRES_DATA=/data/postgres
 ENV PATH=$ODOO_HOME/venv/bin:$PATH
 
 # Install system dependencies + PostgreSQL + supervisor
+# PostgreSQL comes from the PGDG repository: 17 is used, 13 is only needed to
+# upgrade data directories of add-on versions up to 1.2.
 RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && curl -fsSL -o /usr/share/keyrings/pgdg.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    && echo "deb [signed-by=/usr/share/keyrings/pgdg.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" \
+       > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
     && apt-get install -y --no-install-recommends \
         git build-essential \
         libxml2-dev libxslt1-dev zlib1g-dev libsasl2-dev libldap2-dev libpq-dev libjpeg-dev libssl-dev \
         libffi-dev node-less wget curl supervisor gettext \
-        postgresql-13 postgresql-client-13 wkhtmltopdf \
+        postgresql-13 postgresql-17 postgresql-client-17 wkhtmltopdf \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
@@ -42,7 +49,7 @@ WORKDIR ${ODOO_HOME}
 RUN python3 -m venv venv
 RUN pip install --upgrade pip setuptools wheel
 RUN pip install wheel
-RUN pip install -r ${ODOO_HOME}/requirements.txt || true
+RUN pip install -r ${ODOO_HOME}/requirements.txt
 RUN pip install phonenumbers
 # RUN pip install PyPDF2
 # RUN pip install passlib

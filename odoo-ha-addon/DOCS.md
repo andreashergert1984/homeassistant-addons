@@ -20,3 +20,9 @@
 
 Open a web browser to:
 
+
+## Upgrade from add-on version 1.2 or older
+
+Version 1.3 uses PostgreSQL 17. An existing PostgreSQL 13 data directory is upgraded on the first start.
+Create a Home Assistant backup before updating. The old data is kept in `/data/postgres.pg13`; delete it
+once Odoo works, as it takes up space in the volume and in backups.

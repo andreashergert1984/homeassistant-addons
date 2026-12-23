@@ -1,6 +1,6 @@
 {
 "build_from": {
-"amd64": "python:3.11-slim-bullseye",},
+"amd64": "python:3.12-slim-bookworm"},
 "squash": false,
 "args": {}
 }
