@@ -27,8 +27,7 @@ jobs:
 
   addon-linter:
     runs-on: ubuntu-latest
-    # Not blocking yet: the existing add-on configs still have open findings.
-    continue-on-error: true
+    # minio-ha-addon is left out: MinIO withdrew its images, the add-on is unmaintained.
     strategy:
       fail-fast: false
       matrix:
@@ -38,7 +37,6 @@ jobs:
           - gitlab-runner-ha-addon
           - hausmeister-ha-addon
           - jitsi-meet-ha-addon
-          - minio-ha-addon
           - odoo-ha-addon
           - yuvomi-ha-addon
     steps:
