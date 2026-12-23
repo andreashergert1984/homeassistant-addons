@@ -14,8 +14,6 @@ Or manually: **Settings → Add-ons → Add-on Store → ⋮ → Repositories**,
 | [Hausmeister](hausmeister-ha-addon/README.md) | Smart home tickets that Claude Code drafts and, after your approval, implements: with backups, watches and one-click rollback of the changed files. English and German UI. | amd64, aarch64 | 0.9.2 | maintained, Debian trixie |
 | [Yuvomi Family Planner](yuvomi-ha-addon/README.md) | Self-hosted family planner (tasks, calendar, budget, meals, shopping) plus a pantry scan terminal. | amd64, aarch64 | 2.98.0.2 | maintained, upstream image 2.98.0 |
 | [Garage S3 Object Storage](garage-ha-addon/) | Lightweight S3-compatible object storage (Garage) with a web UI for buckets and keys. | amd64, aarch64 | 1.4.4 | Debian trixie, Garage 2.6.0 |
-| [MinIO Object Storage](minio-ha-addon/) | S3-compatible object storage server. | amd64, aarch64, armv7 | 1.0.0 | broken: MinIO withdrew its images, use Garage |
-| [GitLab CE](gitlab-ce/) | Self-hosted GitLab Community Edition. | amd64 | | not maintained |
 | [GitLab Runner](gitlab-runner-ha-addon/) | GitLab Runner for the Home Assistant Supervisor. | amd64, aarch64 | 1.0.3 | Debian trixie |
 | [Jitsi Meet](jitsi-meet-ha-addon/) | Self-hosted video conferencing (Prosody, Jicofo, JVB, Web). | amd64, aarch64 | 2.0.1 | Debian trixie |
 | [Odoo 18](odoo-ha-addon/) | Odoo with an embedded PostgreSQL, data in the add-on volume. | amd64 | 1.4 | Python 3.12, PostgreSQL 17 |

@@ -27,7 +27,6 @@ jobs:
 
   addon-linter:
     runs-on: ubuntu-latest
-    # minio-ha-addon is left out: MinIO withdrew its images, the add-on is unmaintained.
     strategy:
       fail-fast: false
       matrix:
