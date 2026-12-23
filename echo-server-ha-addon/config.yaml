@@ -1,16 +1,12 @@
 name: Echo Server
-version: "1.0.1"
+version: "1.0.2"
 slug: echo-server-ha-addon
 description: "A simple echo webserver that replies with the request data and headers."
 url: "https://github.com/andreashergert1984/homeassistant-addons"
 startup: services
-boot: auto
 arch:
   - amd64
-  - armv7
   - aarch64
-map_data: false
-map_config: false
 options:
   port: 8080
 schema:
