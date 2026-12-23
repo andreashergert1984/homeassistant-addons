@@ -264,6 +264,7 @@ language. The sensors are recreated by the add-on after a restart of Home Assist
 | `allow_immediate_from_outside` | false | `sofort:`/`now:`/`!` in the todo list and `modus: sofort` in the event implement right away. Off: a draft first. The board and notification buttons are not affected. |
 | `reminder_days` | 3 | Daily reminder of tickets that wait for you this many days or longer, 0 turns it off. |
 | `blocked_services` | [] | More services Claude may never call, as `domain.service` or `domain.*`. Locks, alarm panels and Assist are always blocked. |
+| `review_model` | opus | Second opinion: a stronger model reviews drafts, questions, errors and implementations with a watch alarm before you see them; a draft with objections is revised once. Empty turns it off. |
 
 ## Deutsch
 
@@ -538,3 +539,4 @@ Nach einem Neustart von Home Assistant legt das Add-on die Sensoren innerhalb vo
 | `allow_immediate_from_outside` | false | `sofort:`/`now:`/`!` in der To-do-Liste und `modus: sofort` im Ereignis setzen sofort um. Aus: zuerst ein Entwurf. Board und Knöpfe in Meldungen sind nicht betroffen. |
 | `reminder_days` | 3 | Tägliche Erinnerung an Tickets, die so viele Tage oder länger auf dich warten, 0 = aus. |
 | `blocked_services` | [] | Weitere Dienste, die Claude nie aufrufen darf, als `domain.dienst` oder `domain.*`. Schlösser, Alarmanlagen und Assist sind immer gesperrt. |
+| `review_model` | opus | Zweite Meinung: Ein stärkeres Modell prüft Entwürfe, Rückfragen, Fehler und Umsetzungen mit Wächter-Alarm, bevor du sie siehst; ein Entwurf mit Einwänden wird einmal überarbeitet. Leer schaltet es aus. |

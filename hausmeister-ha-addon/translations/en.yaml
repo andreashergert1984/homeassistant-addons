@@ -44,3 +44,6 @@ configuration:
   blocked_services:
     name: Additionally blocked services
     description: "Services Claude may never call, not even in an implementation, as domain.service or domain.* (e.g. cover.open_cover or button.*). Opening locks (lock.unlock, lock.open), all services of alarm_control_panel and Assist are always blocked. Before every run the add-on checks that the block holds, otherwise the run does not start."
+  review_model:
+    name: Review model (second opinion)
+    description: "A stronger model reviews every draft before you see it, every question and error, and with a watch alarm whether to roll back. It only gets text, no tools and no access to Home Assistant. If it objects to a draft, the Hausmeister revises it once. For example opus or sonnet; empty turns the review off."

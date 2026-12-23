@@ -44,3 +44,6 @@ configuration:
   blocked_services:
     name: Zusätzlich gesperrte Dienste
     description: "Dienste, die Claude nie aufrufen darf, auch nicht in einer Umsetzung, als domain.dienst oder domain.* (z. B. cover.open_cover oder button.*). Schlösser öffnen (lock.unlock, lock.open), alle Dienste von alarm_control_panel und Assist sind immer gesperrt. Vor jedem Lauf wird geprüft, ob die Sperre greift, sonst startet er nicht."
+  review_model:
+    name: Prüfmodell (zweite Meinung)
+    description: "Ein stärkeres Modell prüft jeden Entwurf, bevor du ihn siehst, jede Rückfrage und jeden Fehler, und bei einem Wächter-Alarm, ob zurückgerollt werden sollte. Es bekommt nur Text, keine Werkzeuge und keinen Zugriff auf Home Assistant. Hat es Einwände gegen einen Entwurf, überarbeitet der Hausmeister ihn einmal. Zum Beispiel opus oder sonnet; leer schaltet die Prüfung aus."

@@ -146,6 +146,7 @@ selbst machst, „Erledigt“, „Als Ticket merken“ oder „Nicht nötig“. 
 | `allow_immediate_from_outside` | aus | `sofort:`/`now:`/`!` in der To-do-Liste und `modus: sofort` im Ereignis setzen sofort um; aus = erst ein Entwurf; Board und Knöpfe in Meldungen sind nicht betroffen |
 | `reminder_days` | 3 | tägliche Erinnerung an Tickets, die so viele Tage oder länger auf dich warten, 0 = aus |
 | `blocked_services` | keine | weitere Dienste, die Claude nie aufrufen darf (`domain.dienst` oder `domain.*`); Schlösser, Alarmanlagen und Assist sind immer gesperrt |
+| `review_model` | opus | zweite Meinung durch ein stärkeres Modell, bevor du ein Ergebnis siehst, leer = aus |
 
 ## Sicherheit, ehrlich gesagt
 

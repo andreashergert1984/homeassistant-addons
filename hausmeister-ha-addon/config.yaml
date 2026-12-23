@@ -1,6 +1,6 @@
 ---
 name: Hausmeister
-version: "0.11.0"
+version: "0.12.0"
 slug: hausmeister
 description: >-
   Smart home tickets that Claude Code works on after your approval:
@@ -55,6 +55,7 @@ options:
   allow_immediate_from_outside: false
   reminder_days: 3
   blocked_services: []
+  review_model: opus
 
 schema:
   run_times:
@@ -74,3 +75,4 @@ schema:
   reminder_days: int(0,30)
   blocked_services:
     - match(^[a-z0-9_]+\.([a-z0-9_]+|\*)$)
+  review_model: str?

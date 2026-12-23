@@ -138,6 +138,11 @@ class Store {
         if (r.question) lines.push(tr('doc.question', { question: r.question }), '');
         if (r.evidence && r.evidence.length) lines.push(tr('doc.evidence'), ...r.evidence.map((e) => `- ${String(e).replace(/\n/g, ' ')}`), '');
         if (r.lesson) lines.push(tr('doc.lesson', { lesson: r.lesson }), '');
+        if (r.review) {
+          lines.push(tr('doc.review', { model: r.review.model || '', verdict: r.review.urteil }), ...(r.review.einwaende || []).map((e) => `- ${e}`));
+          if (r.review.empfehlung) lines.push(tr('doc.review_advice', { advice: r.review.empfehlung }));
+          lines.push('');
+        }
         if (r.files && r.files.length) lines.push(tr('doc.files', { files: r.files.join(', ') }), '');
         if (r.watch && r.watch.length) lines.push(tr('doc.watch'), ...r.watch.map((w) => `- ${w}`), '');
         if (r.message) lines.push(tr('doc.message', { message: r.message }), '');

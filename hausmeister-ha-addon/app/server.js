@@ -49,6 +49,7 @@ const opts = {
   language: raw.language || 'auto',
   allow_immediate_from_outside: raw.allow_immediate_from_outside === true,
   reminder_days: raw.reminder_days === undefined ? 3 : Number(raw.reminder_days),
+  review_model: raw.review_model === undefined ? 'opus' : String(raw.review_model || '').trim(),
   blocked_services: Array.isArray(raw.blocked_services) ? raw.blocked_services : [],
   panel_url: '',
 };

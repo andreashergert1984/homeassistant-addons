@@ -222,6 +222,7 @@ function resultItem(r) {
     ${r.summary ? `<div class="lead">${esc(r.summary)}</div>` : ''}
     ${r.question ? `<div class="box ask"><strong>${esc(t('result.question'))}</strong> ${esc(r.question)}</div>` : ''}
     ${r.details ? `<div class="md">${md(r.details)}</div>` : ''}
+    ${r.review ? `<div class="box ${r.review.urteil === 'ok' ? '' : 'ask'}"><strong>${esc(t('result.review'))}: ${esc(r.review.urteil === 'ok' ? t('result.review_ok') : t('result.review_objections'))}</strong>${(r.review.einwaende || []).length ? `<ul>${r.review.einwaende.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${r.review.empfehlung ? `<div class="meta">${esc(r.review.empfehlung)}</div>` : ''}</div>` : ''}
     ${r.test ? `<h3>${esc(t('result.test'))}</h3><div class="md">${md(r.test)}</div>` : ''}
     ${files.length ? `<div class="files">${files.map((f) => `<code>${esc(f)}</code>`).join('')}</div>` : ''}
     ${r.changed_by_itself && r.changed_by_itself.length ? `<details data-k="noise-${esc(r.at)}"><summary>${esc(t('result.by_itself', { n: r.changed_by_itself.length }))}</summary><div class="files">${r.changed_by_itself.map((f) => `<code>${esc(f)}</code>`).join('')}</div></details>` : ''}

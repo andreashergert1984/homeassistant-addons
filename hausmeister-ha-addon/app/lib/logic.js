@@ -12,7 +12,7 @@ const states = () => Object.fromEntries(STATE_KEYS.map((s) => [s, stateLabel(s)]
 
 // Names stored as "created_by", "by" or run reason. They are identifiers from before 0.7.0
 // and stay as they are; the board shows them through actorLabel and reasonLabel.
-const ACTOR = { schedule: 'Zeitplan', todo: 'To-do-Liste', automation: 'Automation', caretaker: 'Hausmeister', unknown: 'unbekannt', phone: 'Handy' };
+const ACTOR = { schedule: 'Zeitplan', todo: 'To-do-Liste', automation: 'Automation', caretaker: 'Hausmeister', unknown: 'unbekannt', phone: 'Handy', reviewer: 'Prüfer' };
 const REASON = { manual: 'von Hand', now: 'sofort', start: 'Start', schedule: 'Zeitplan' };
 function actorLabel(name) {
   const k = Object.keys(ACTOR).find((x) => ACTOR[x] === name);
@@ -316,6 +316,47 @@ function loginState(hasCredentials, credMtimeMs, failedAt) {
   return 'ok';
 }
 
+// ---- second opinion (review by a stronger model) ----------------------------------------------
+// Which result gets a review: a draft before a person sees it, every question and error, and an
+// implementation the watches flagged. null: no review.
+function reviewStage(ticket, phase, kind, to) {
+  if (!ticket || ticket.kind === 'rundgang') return null;
+  if (kind === 'anmeldung' || kind === 'kontingent') return null;
+  if (to === 'pruefen') return 'waechter';
+  if (kind === 'rueckfrage') return 'rueckfrage';
+  if (kind === 'fehler') return 'fehler';
+  if (phase === 'entwerfen' && kind === 'entwurf') return 'entwurf';
+  return null;
+}
+// Only a draft is redone after objections (nothing was changed); results of an implementation
+// keep the review as advice for the person.
+const reviewRedo = (phase, stage, verdict) => phase === 'entwerfen' && verdict === 'nachbessern' && ['entwurf', 'rueckfrage', 'fehler'].includes(stage);
+
+const REVIEW_SCHEMA = {
+  type: 'object',
+  properties: {
+    urteil: { type: 'string', enum: ['ok', 'nachbessern'] },
+    einwaende: { type: 'array', items: { type: 'string' }, description: 'Concrete objections, one sentence each, each one actionable' },
+    empfehlung: { type: 'string', description: 'What should happen next, in one or two sentences; with a watch alarm: keep or roll back, and why' },
+  },
+  required: ['urteil', 'einwaende', 'empfehlung'],
+};
+
+function parseReview(raw) {
+  let res;
+  try { res = JSON.parse(raw); } catch { res = parseStream(raw).result; }
+  if (Array.isArray(res)) res = res.filter((m) => m && m.type === 'result').pop();
+  if (!res || res.is_error) return null;
+  let out = res.structured_output;
+  if (!out && typeof res.result === 'string') {
+    const m = /```json\s*([\s\S]*?)```/.exec(res.result) || /(\{[\s\S]*\})/.exec(res.result);
+    if (m) { try { out = JSON.parse(m[1]); } catch { /* below */ } }
+  }
+  if (!out || !['ok', 'nachbessern'].includes(out.urteil)) return null;
+  const einwaende = (Array.isArray(out.einwaende) ? out.einwaende : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 10);
+  return { urteil: out.urteil, einwaende, empfehlung: String(out.empfehlung || '').trim(), cost: res.total_cost_usd };
+}
+
 // Replaces secrets (the token of Claude) in a text before it is stored, shown or sent.
 function redact(text, secrets) {
   let out = String(text == null ? '' : text);
@@ -390,4 +431,4 @@ function slug(s) {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'ticket';
 }
 
-module.exports = { redact, redactDeep, addLesson, ticketOverview, loginState, tokenValid, fingerprint, WAITING_STATES, staleWaiting, STATE_KEYS, states, stateLabel, ACTIONS, actionLabel, actionsFor, applyAction, ACTOR, REASON, actorLabel, reasonLabel, CATEGORY_KEYS, categories, INSPECTION_DAYS, inspectionDue, shrunkList, parseTimes, dueTimes, nextRun, dayKey, pickQueue, compareWatch, confirmWatch, watchAlarm, interpretResult, RESULT_SCHEMA, slug, sameKey, VOLATILE, isVolatile, neverVolatile, parseIntake, stepText, parseStream, quotaFrom, quotaBlocks, notifyActions, parseNotifyAction };
+module.exports = { reviewStage, reviewRedo, REVIEW_SCHEMA, parseReview, redact, redactDeep, addLesson, ticketOverview, loginState, tokenValid, fingerprint, WAITING_STATES, staleWaiting, STATE_KEYS, states, stateLabel, ACTIONS, actionLabel, actionsFor, applyAction, ACTOR, REASON, actorLabel, reasonLabel, CATEGORY_KEYS, categories, INSPECTION_DAYS, inspectionDue, shrunkList, parseTimes, dueTimes, nextRun, dayKey, pickQueue, compareWatch, confirmWatch, watchAlarm, interpretResult, RESULT_SCHEMA, slug, sameKey, VOLATILE, isVolatile, neverVolatile, parseIntake, stepText, parseStream, quotaFrom, quotaBlocks, notifyActions, parseNotifyAction };

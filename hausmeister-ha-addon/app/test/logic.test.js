@@ -201,3 +201,16 @@ test('Schwärzen und Ticketübersicht', () => {
   assert.deepStrictEqual(lines.map((l) => l.slice(0, 4)), ['- #2', '- #3']);
   assert.match(lines[0], /S2$/);
 });
+
+test('Prüfer: Urteil lesen', () => {
+  const ok = L.parseReview(JSON.stringify({ type: 'result', is_error: false, structured_output: { urteil: 'nachbessern', einwaende: [' a ', ''], empfehlung: 'b' } }));
+  assert.deepStrictEqual({ u: ok.urteil, e: ok.einwaende, r: ok.empfehlung }, { u: 'nachbessern', e: ['a'], r: 'b' });
+  assert.strictEqual(L.parseReview(JSON.stringify({ type: 'result', is_error: true, result: 'x' })), null);
+  assert.strictEqual(L.parseReview(JSON.stringify({ type: 'result', structured_output: { urteil: 'vielleicht' } })), null);
+  assert.strictEqual(L.parseReview('kaputt'), null);
+  assert.strictEqual(L.reviewStage({ kind: 'rundgang' }, 'entwerfen', 'entwurf', 'entwurf'), null);
+  assert.strictEqual(L.reviewStage({ kind: 'ticket' }, 'entwerfen', 'anmeldung', 'entwerfen'), null);
+  assert.strictEqual(L.reviewStage({ kind: 'ticket' }, 'umsetzen', 'rueckfrage', 'rueckfrage'), 'rueckfrage');
+  assert.ok(L.reviewRedo('entwerfen', 'entwurf', 'nachbessern'));
+  assert.ok(!L.reviewRedo('entwerfen', 'entwurf', 'ok'));
+});

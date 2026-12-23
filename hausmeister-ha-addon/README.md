@@ -147,6 +147,7 @@ restores one).
 | `allow_immediate_from_outside` | off | `sofort:`/`now:`/`!` in the todo list and `modus: sofort` in the event implement right away; off = a draft first; the board and notification buttons are not affected |
 | `reminder_days` | 3 | daily reminder of tickets that wait for you this many days or longer, 0 = off |
 | `blocked_services` | none | more services Claude may never call (`domain.service` or `domain.*`); locks, alarm panels and Assist are always blocked |
+| `review_model` | opus | second opinion by a stronger model before you see a result, empty = off |
 
 ## Security, honestly
 

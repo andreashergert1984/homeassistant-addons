@@ -279,9 +279,9 @@ test('Benachrichtigungen mit Nonce, Admins, Grenze je Stunde, flüchtige Dateien
   assert.ok(L.isVolatile('zigbee2mqtt/coordinator.json', ['zigbee2mqtt/coordinator.json']));
 });
 
-test('Add-on-Konfiguration 0.11.0: Optionen, Übersetzungen, Backup-Ausschlüsse, cfg-git im Image', () => {
+test('Add-on-Konfiguration 0.12.0: Optionen, Übersetzungen, Backup-Ausschlüsse, cfg-git im Image', () => {
   const cfg = fs.readFileSync(path.join(ROOT, 'config.yaml'), 'utf8');
-  assert.match(cfg, /^version: "0\.11\.0"$/m);
+  assert.match(cfg, /^version: "0\.12\.0"$/m);
   assert.match(cfg, /^ {2}reminder_days: 3$/m);
   assert.match(cfg, /^ {2}reminder_days: int\(0,30\)$/m);
   assert.match(cfg, /^ {2}blocked_services: \[\]$/m);
@@ -291,7 +291,7 @@ test('Add-on-Konfiguration 0.11.0: Optionen, Übersetzungen, Backup-Ausschlüsse
   assert.match(cfg, /^hassio_role: manager$/m);
   for (const lang of ['de', 'en']) {
     const tr = fs.readFileSync(path.join(ROOT, 'translations', `${lang}.yaml`), 'utf8');
-    for (const o of ['allow_immediate_from_outside', 'reminder_days', 'blocked_services']) assert.match(tr, new RegExp(`^ {2}${o}:\n {4}name: .+\n {4}description: .+`, 'm'), `${lang} ${o}`);
+    for (const o of ['allow_immediate_from_outside', 'reminder_days', 'blocked_services', 'review_model']) assert.match(tr, new RegExp(`^ {2}${o}:\n {4}name: .+\n {4}description: .+`, 'm'), `${lang} ${o}`);
   }
   const docker = fs.readFileSync(path.join(ROOT, 'Dockerfile'), 'utf8');
   assert.match(docker, /node \/app\/bin\/cfg-git\.js/);

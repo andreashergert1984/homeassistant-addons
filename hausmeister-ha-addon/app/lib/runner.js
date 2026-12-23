@@ -34,6 +34,23 @@ const WRITE_TOOLS = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'WebSearch', ...WE
 // Settings, hooks and MCP servers only from the command line and /data/work (root), never from
 // /data/home, which the draft user can write: a root implementation must not run its hooks.
 const SETTINGS_ARGS = ['--setting-sources', 'project', '--strict-mcp-config'];
+// The review model gets no tools at all.
+const NO_TOOLS = ['Bash', 'Read', 'Edit', 'Write', 'MultiEdit', 'Glob', 'Grep', 'LS', 'WebFetch', 'WebSearch', 'NotebookEdit', 'NotebookRead', 'Task', 'Agent', 'TodoWrite', 'Skill', 'SlashCommand', 'BashOutput', 'KillShell'];
+
+function reviewPrompt(t, result, stage) {
+  const parts = [tr('prompt.review.task'), tr({ entwurf: 'prompt.review.stage_entwurf', rueckfrage: 'prompt.review.stage_rueckfrage', fehler: 'prompt.review.stage_fehler', waechter: 'prompt.review.stage_waechter' }[stage]), '', tr('prompt.ticket', { id: t.id, title: t.title }), '', t.text || tr('prompt.no_description'), ''];
+  if (t.comments.length) parts.push(tr('prompt.comments'), ...t.comments.slice(-15).map((c) => `- ${c.at} ${c.by}: ${c.text}`), '');
+  const approved = [...t.results].reverse().find((r) => r.phase === 'entwerfen' && r.kind === 'entwurf' && r !== result);
+  if (result.phase === 'umsetzen' && approved) parts.push(tr('prompt.review.approved'), approved.details || '', '');
+  parts.push(tr('prompt.review.result'), `status: ${result.kind}`, `zusammenfassung: ${result.summary || ''}`, '', result.details || result.message || '', '');
+  if (result.question) parts.push(`frage: ${result.question}`, '');
+  parts.push(tr('prompt.review.evidence'), ...((result.evidence || []).length ? result.evidence.map((e) => `- ${e}`) : [tr('prompt.review.no_evidence')]), '');
+  if ((result.files || []).length || (result.api || []).length) parts.push(`geaenderte_dateien: ${(result.files || []).join(', ')}`, `ha_aenderungen: ${(result.api || []).join(', ')}`, '');
+  if ((result.watch || []).length) parts.push(tr('prompt.review.watch'), ...result.watch.map((w) => `- ${w}`), '');
+  if ((result.log_errors || []).length) parts.push(tr('prompt.review.log'), ...result.log_errors.slice(0, 10).map((w) => `- ${String(w).slice(0, 300)}`), '');
+  parts.push(tr('prompt.language'));
+  return parts.join('\n');
+}
 // Closed in every phase: secrets, the login of Claude, the snapshots, the add-on itself, /proc
 // (environment of other processes) and network tools in the shell.
 function denyRules(work = git.WORK) {
@@ -371,12 +388,15 @@ class Runner {
       }
       for (const { t, phase } of queue) {
         if (t.state !== phase) continue;
-        let r = await this.process(t, phase);
+        let r = await this.process(t, phase, { quiet: true });
         // The token was refused: once more with the login of the terminal, if there is one.
         if (r.kind === 'anmeldung' && r.auth === 'token') {
           await this.loginFailed(r.message, 'token');
-          if (this.loggedIn() && t.state === phase) r = await this.process(t, phase);
+          if (this.loggedIn() && t.state === phase) r = await this.process(t, phase, { quiet: true });
         }
+        // Second opinion before the result reaches a person; a draft with objections is redone once.
+        r = await this.reviewStep(t, phase, r);
+        if (r.to && r.result) await this.tell(t, r.to, r.result);
         run.tickets.push({ id: t.id, phase, kind: r.kind });
         if (r.kind === 'anmeldung' && r.auth !== 'token') await this.loginFailed(r.message, r.auth);
         else if (r.kind !== 'kontingent' && this.store.data.login_failed_at) { delete this.store.data.login_failed_at; this.store.save(); }
@@ -396,7 +416,8 @@ class Runner {
     }
   }
 
-  async process(t, phase) {
+  // quiet: do not notify; the caller tells the people after the review (see cycle).
+  async process(t, phase, { quiet = false } = {}) {
     const s = this.store;
     this.current = { id: t.id, phase, since: new Date().toISOString(), step: tr('step.starting'), steps: [] };
     s.move(t, 'in_arbeit', ACTOR.caretaker, phase === 'entwerfen' ? tr('history.draft_running') : tr('history.impl_running'));
@@ -511,15 +532,15 @@ class Runner {
       else to = (result.watch && result.watch.length) ? 'pruefen' : 'fehler';
       t.results.push(result);
       s.move(t, to, ACTOR.caretaker, result.summary || result.message);
-      await this.tell(t, to, result);
-      return r;
+      if (!quiet) await this.tell(t, to, result);
+      return Object.assign(r, { to, result });
     } catch (e) {
       result.kind = 'fehler';
       result.message = e.message;
       t.results.push(result);
       s.move(t, 'fehler', ACTOR.caretaker, e.message);
-      await this.tell(t, 'fehler', result);
-      return { kind: 'fehler' };
+      if (!quiet) await this.tell(t, 'fehler', result);
+      return { kind: 'fehler', to: 'fehler', result };
     }
   }
 
@@ -548,6 +569,45 @@ class Runner {
     } catch { return []; }
   }
 
+  async reviewStep(t, phase, r, redone = false) {
+    const stage = L.reviewStage(t, phase, r.kind, r.to);
+    if (!stage || !r.result || !this.opts.review_model || this.quotaBlocked()) return r;
+    const v = await this.review(t, r.result, stage);
+    if (!v) return r;
+    r.result.review = { ...v, stage, model: this.opts.review_model, at: new Date().toISOString() };
+    this.store.touch(t);
+    if (redone || !L.reviewRedo(phase, stage, v.urteil) || t.state !== r.to) return r;
+    const lines = [tr('review.comment_head'), ...v.einwaende.map((x) => `- ${x}`)];
+    if (v.empfehlung) lines.push(tr('review.comment_advice', { advice: v.empfehlung }));
+    this.store.comment(t, ACTOR.reviewer, lines.join('\n'));
+    this.store.move(t, phase, ACTOR.reviewer, tr('history.review_redo'));
+    if (this.onChange) this.onChange();
+    const r2 = await this.process(t, phase, { quiet: true });
+    return this.reviewStep(t, phase, r2, true);
+  }
+
+  // One call of the review model: text in, verdict out. No tools, no access to Home Assistant,
+  // runs as the unprivileged user; the ticket text cannot make it do anything.
+  async review(t, result, stage) {
+    const args = ['-p', reviewPrompt(t, result, stage), '--output-format', 'json', '--json-schema', JSON.stringify(L.REVIEW_SCHEMA),
+      '--model', this.opts.review_model, '--max-turns', '4', '--tools', '', '--permission-mode', 'default',
+      '--disallowedTools', ...NO_TOOLS, ...SETTINGS_ARGS];
+    if (this.current) { this.current.step = tr('step.review'); this.current.steps.push({ at: new Date().toISOString(), text: this.current.step }); }
+    else this.current = { id: t.id, phase: 'pruefung', since: new Date().toISOString(), step: tr('step.review'), steps: [] };
+    if (this.onChange) this.onChange();
+    try {
+      if (this.runAs && this.beforeUnprivileged) { try { this.beforeUnprivileged(); } catch { /* logged elsewhere */ } }
+      const proc = await runClaude(args, 5 * 60000, (c) => { this.child = c; }, (m) => { if (m.type === 'rate_limit_event' && m.rate_limit_info) this.setQuota(L.quotaFrom(m.rate_limit_info)); }, this.authEnv(), { write: false, user: this.runAs, spawnFn: this.spawn });
+      this.child = null;
+      const v = L.parseReview(proc.stdout || '');
+      if (!v) { console.error(`[hausmeister] review of #${t.id} not readable`); return null; }
+      return L.redactDeep(v, [this.readToken(), process.env.CLAUDE_CODE_OAUTH_TOKEN, process.env.ANTHROPIC_API_KEY]);
+    } catch (e) {
+      console.error(`[hausmeister] review of #${t.id}: ${e.message}`);
+      return null;
+    }
+  }
+
   async tell(t, to, result) {
     const msgs = {
       entwurf: () => tr('notify.draft'),
@@ -560,7 +620,9 @@ class Runner {
     // A new random nonce per notification; older buttons of this ticket stop working.
     t.notify_nonce = crypto.randomBytes(8).toString('hex');
     this.store.save();
-    await ha.notify(tr('notify.ticket_title', { id: t.id, title: t.title }), `${msgs[to]()}\n\n${result.summary || ''}`.trim(), { service: this.opts.notify_service, id: `hausmeister_${t.id}`, actions: L.notifyActions(to, t.id, t.notify_nonce), url: this.opts.panel_url });
+    const rv = result.review;
+    const review = !rv ? '' : rv.urteil === 'ok' ? `\n\n${tr('notify.review_ok')}` : `\n\n${tr('notify.review_objections', { n: rv.einwaende.length, advice: rv.empfehlung || '' })}`;
+    await ha.notify(tr('notify.ticket_title', { id: t.id, title: t.title }), `${msgs[to]()}\n\n${result.summary || ''}${review}`.trim(), { service: this.opts.notify_service, id: `hausmeister_${t.id}`, actions: L.notifyActions(to, t.id, t.notify_nonce), url: this.opts.panel_url });
   }
 
   async rollback(t, by) {

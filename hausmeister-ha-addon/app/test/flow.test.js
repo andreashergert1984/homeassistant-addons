@@ -46,6 +46,15 @@ fs.writeFileSync(fakeClaude, `#!/usr/bin/env node
 const fs = require('fs');
 (async () => {
 const a = process.argv.slice(2);
+// Review call (second opinion): answer from fake-review.json (a list, one per call) or "ok".
+if ((a[a.indexOf('--json-schema') + 1] || '').includes('urteil')) {
+  fs.appendFileSync(${JSON.stringify(path.join(tmp, 'review-args.log'))}, JSON.stringify(a) + '\\n');
+  const f = ${JSON.stringify(path.join(tmp, 'fake-review.json'))};
+  let v = { urteil: 'ok', einwaende: [], empfehlung: '' };
+  if (fs.existsSync(f)) { const list = JSON.parse(fs.readFileSync(f, 'utf8')); v = list.shift() || v; fs.writeFileSync(f, JSON.stringify(list)); }
+  process.stdout.write(JSON.stringify({ type: 'result', is_error: false, result: '', structured_output: v }));
+  return;
+}
 // What Claude would see: no Supervisor token, a proxy with a token for this phase.
 const probe = { sup: process.env.SUPERVISOR_TOKEN || null, hassio: process.env.HASSIO_TOKEN || null, proxy: !!process.env.HM_PROXY_URL };
 if (process.env.HM_PROXY_URL) {
@@ -521,15 +530,19 @@ test('0.8.1: Entwurf und Rundgang als hausmeister (uid), Umsetzung als root; Ter
     assert.strictEqual((await get(`/api/tickets/${id}`)).state, 'umgesetzt');
     const insp = mod.store.create({ title: 'Rundgang', text: 'x', by: 'Andreas', source: 'rundgang', state: 'entwerfen', kind: 'rundgang' });
     await r.cycle('Test', undefined, [insp.id]);
-    assert.strictEqual(seen.length, 3);
-    const [draft, impl, round] = seen;
+    const reviews = seen.filter((x) => x.args.includes('--max-turns'));
+    assert.ok(reviews.length >= 1, 'Entwurf wurde geprüft');
+    for (const x of reviews) assert.deepStrictEqual([x.o.uid, x.o.gid, x.o.env.SUPERVISOR_TOKEN, x.o.env.HM_PROXY_URL], [4242, 4243, undefined, undefined], 'Prüfer unprivilegiert, ohne Proxy');
+    const main = seen.filter((x) => !x.args.includes('--max-turns'));
+    assert.strictEqual(main.length, 3);
+    const [draft, impl, round] = main;
     for (const s of [draft, round]) {
       assert.deepStrictEqual([s.o.uid, s.o.gid, s.o.env.HOME, s.o.env.USER], [4242, 4243, '/data/home', 'hausmeister'], 'unprivilegiert');
       assert.strictEqual(s.o.env.SUPERVISOR_TOKEN, undefined);
     }
     assert.ok(!('uid' in impl.o) && !('gid' in impl.o), 'Umsetzung als root');
     assert.ok(!impl.draft && draft.draft);
-    assert.strictEqual(given, 2, 'Login vor jedem unprivilegierten Lauf zurückgegeben');
+    assert.strictEqual(given, 2 + reviews.length, 'Login vor jedem unprivilegierten Lauf zurückgegeben (auch vor dem Prüfer)');
     for (const s of seen) {
       const i = s.args.indexOf('--setting-sources');
       assert.ok(i > 0 && s.args[i + 1] === 'project' && s.args.includes('--strict-mcp-config'), 'keine Hooks und MCP aus /data/home');
@@ -700,4 +713,54 @@ test('0.11.0: Lehre landet im Wissen, Belege im Ticket, das Token nirgends', asy
     fs.rmSync(path.join(tmp, 'fake-extra.json'), { force: true });
     await post('/api/login/token', { token: '' });
   }
+});
+
+test('0.12.0: Prüfer gibt eine zweite Meinung, Entwurf mit Einwänden wird einmal überarbeitet', async () => {
+  delete mod.store.data.login_failed_at;
+  mod.store.data.quota = null;
+  mod.opts.review_model = 'opus';
+  const revLog = path.join(tmp, 'review-args.log');
+  fs.rmSync(revLog, { force: true });
+  fs.writeFileSync(path.join(tmp, 'fake-review.json'), JSON.stringify([
+    { urteil: 'nachbessern', einwaende: ['Behauptung, HACS fehle, ist nicht belegt.'], empfehlung: 'Store mit marketplace/repositories/list prüfen.' },
+    { urteil: 'ok', einwaende: [], empfehlung: 'Kann so zum Menschen.' },
+  ]));
+  const n0 = bodies.length;
+  const id = (await post('/api/tickets', { title: 'Zweite Meinung', mode: 'entwurf' })).body.id;
+  await mod.runner.cycle('Zeitplan 11:00');
+  const t = await get(`/api/tickets/${id}`);
+  assert.strictEqual(t.state, 'entwurf');
+  const drafts = t.results.filter((r) => r.phase === 'entwerfen');
+  assert.strictEqual(drafts.length, 2, 'einmal überarbeitet');
+  assert.strictEqual(drafts[0].review.urteil, 'nachbessern');
+  assert.strictEqual(drafts[1].review.urteil, 'ok');
+  assert.ok(t.comments.some((c) => c.by === 'Prüfer' && /HACS fehle/.test(c.text)), 'Einwände als Kommentar');
+  const args = fs.readFileSync(path.join(tmp, 'claude-args.log'), 'utf8').trim().split('\n').pop();
+  assert.match(JSON.parse(args)[1], /HACS fehle/, 'zweiter Entwurf sieht die Einwände');
+  const rev = fs.readFileSync(revLog, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.strictEqual(rev.length, 2);
+  for (const ra of rev) {
+    assert.strictEqual(ra[ra.indexOf('--model') + 1], 'opus');
+    assert.ok(ra.includes('Bash') && ra.includes('Read') && ra.includes('WebFetch'), 'keine Werkzeuge');
+    assert.ok(!ra.includes('--allowedTools'));
+    assert.strictEqual(ra[ra.indexOf('--tools') + 1], '', 'keine eingebauten Werkzeuge');
+  }
+  const sent = bodies.slice(n0).filter((b) => b.body.includes(`hausmeister_${id}`));
+  assert.strictEqual(sent.length, 1, 'nur eine Meldung, nach der Prüfung');
+  assert.match(sent[0].body, /Prüfer: keine Einwände/);
+  await post(`/api/tickets/${id}/action`, { action: 'verwerfen' });
+});
+
+test('0.12.0: ohne Prüfmodell keine Prüfung; Umsetzung wird nie wiederholt', async () => {
+  const revLog = path.join(tmp, 'review-args.log');
+  fs.rmSync(revLog, { force: true });
+  mod.opts.review_model = '';
+  const id = (await post('/api/tickets', { title: 'Ohne Prüfer', mode: 'entwurf' })).body.id;
+  await mod.runner.cycle('Zeitplan 11:00');
+  assert.ok(!fs.existsSync(revLog));
+  await post(`/api/tickets/${id}/action`, { action: 'verwerfen' });
+  mod.opts.review_model = 'opus';
+  assert.strictEqual(require('../lib/logic').reviewRedo('umsetzen', 'fehler', 'nachbessern'), false);
+  assert.strictEqual(require('../lib/logic').reviewStage({ kind: 'ticket' }, 'umsetzen', 'umgesetzt', 'pruefen'), 'waechter');
+  assert.strictEqual(require('../lib/logic').reviewStage({ kind: 'ticket' }, 'umsetzen', 'umgesetzt', 'umgesetzt'), null, 'glatte Umsetzung ohne Prüfung');
 });

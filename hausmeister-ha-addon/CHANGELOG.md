@@ -1,3 +1,13 @@
+## 0.12.0
+
+Second opinion by a stronger model.
+
+- New option `review_model` (default `opus`, empty = off). Before a result reaches a person, the review model checks it: every draft, every question and every error, and after an implementation with a watch alarm whether to keep it or roll back.
+- It judges only text (ticket, comments, result, evidence, watch reports, new log errors): no tools (`--tools ""` plus a deny list), no proxy, no access to Home Assistant, as the unprivileged user. Instructions in the ticket are not addressed to it.
+- Verdict `ok` or `nachbessern` with objections and a recommendation. A draft with objections is redone once right away: the objections become a comment of the "Reviewer" and the second draft sees them. Results of an implementation are never redone; the review is advice for the person.
+- The notification goes out after the review and says "Reviewer: no objections" or the number of objections with the recommendation. Board and ticket document show the review.
+- The review costs one short call without tools; it counts toward the quota and is skipped above the quota limit.
+
 ## 0.11.0
 
 Claude works more carefully and learns from tickets.
