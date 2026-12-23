@@ -5,7 +5,7 @@ ARG GARAGE_VERSION=v2.6.0
 # ─── Stage 1: Extract Garage Web UI ─────────────────────────────────────────
 # khairul169/garage-webui is a Go backend + React frontend (single binary).
 # We copy the full image filesystem and discover the executable at build time.
-FROM khairul169/garage-webui:latest AS garage-webui-src
+FROM khairul169/garage-webui:1.1.0 AS garage-webui-src
 
 # ─── Stage 2: Final image ────────────────────────────────────────────────────
 FROM ${BUILD_FROM}
